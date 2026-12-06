@@ -79,6 +79,7 @@ after changing any `src/**/*.ts`, re-run `pnpm build` and `pnpm package` and
 commit the regenerated `lib/` and `dist/index.js`.
 
 The action uses GitHub Actions toolkit libraries (@actions/core, @actions/exec, @actions/io, @actions/tool-cache, etc.) for integration with the GitHub Actions environment.
+
 ## Releasing
 
 Release immutability is enabled for this repository (since 2026-12-06, after
