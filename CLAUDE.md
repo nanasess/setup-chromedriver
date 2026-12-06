@@ -93,7 +93,9 @@ Release order:
    `pnpm package`) and committed on `main`.
 2. Open and merge a release-prep PR that bumps the version strings in the
    README examples (e.g. `@v3.1.0` → `@v3.2.0`, including the `# v3.x.y`
-   comment in Quick Start). Version strings must be updated **before** tagging
+   comment in Quick Start), and bumps the third-party actions in the README to
+   their latest releases (see the README policy below). Version strings must be
+   updated **before** tagging
    so that the README in the tagged commit matches the release.
 3. Tag that commit and publish the release (`vX.Y.Z`). Move the floating major
    tag (`v3`) with `git tag -f` / `git push -f`; it is a plain tag without a
@@ -112,5 +114,12 @@ README policy for action references:
   (`actions/checkout`, `browser-actions/setup-chrome`) use their latest exact
   version with a `# check for the latest release` comment. Dependabot does not
   update README snippets, so bump them manually.
+- **Whenever the README is updated** (release-prep PRs included), also check
+  every third-party action referenced in the README for a newer release and
+  bump it in the same PR. Look up the latest version with
+  `gh release view -R <owner>/<repo> --json tagName -q .tagName`. For a major
+  bump, read the release notes and confirm the breaking changes do not affect
+  the example (e.g. `setup-chrome` v2 only changed channel-name installs).
+  List the actions to check with `grep -n 'uses:' README.md`.
 - `v3.1.0` and earlier predate immutability; do not describe them as
   immutable. The floating `v2` tag still points to #192, not `v2.4.0`.
