@@ -79,3 +79,37 @@ after changing any `src/**/*.ts`, re-run `pnpm build` and `pnpm package` and
 commit the regenerated `lib/` and `dist/index.js`.
 
 The action uses GitHub Actions toolkit libraries (@actions/core, @actions/exec, @actions/io, @actions/tool-cache, etc.) for integration with the GitHub Actions environment.
+## Releasing
+
+Release immutability is enabled for this repository (since 2026-12-06, after
+`v3.1.0`). Once a release is published, its tag cannot be moved or deleted, and
+the tag name cannot be reused even if the release is deleted. A broken release
+is fixed by publishing the next patch version, never by re-tagging.
+
+Release order:
+
+1. Make sure `lib/` and `dist/index.js` are regenerated (`pnpm build`,
+   `pnpm package`) and committed on `main`.
+2. Open and merge a release-prep PR that bumps the version strings in the
+   README examples (e.g. `@v3.1.0` → `@v3.2.0`, including the `# v3.x.y`
+   comment in Quick Start). Version strings must be updated **before** tagging
+   so that the README in the tagged commit matches the release.
+3. Tag that commit and publish the release (`vX.Y.Z`). Move the floating major
+   tag (`v3`) with `git tag -f` / `git push -f`; it is a plain tag without a
+   release, so it is not locked by immutability.
+
+README policy for action references:
+
+- Recommend pinning by full commit SHA first, exact patch version second.
+  Floating major tags (`@v3`) are not recommended.
+- Do **not** write a concrete commit SHA of this action in the README. A
+  commit cannot contain its own SHA, so the README in a tagged commit could
+  only show the previous release's SHA. Use the `<full-commit-sha>`
+  placeholder plus the `gh api .../commits/<tag> --jq .sha` lookup command.
+- Usage examples use the exact patch version with a
+  `# pinning a full commit SHA is recommended` comment. Third-party actions
+  (`actions/checkout`, `browser-actions/setup-chrome`) use their latest exact
+  version with a `# check for the latest release` comment. Dependabot does not
+  update README snippets, so bump them manually.
+- `v3.1.0` and earlier predate immutability; do not describe them as
+  immutable. The floating `v2` tag still points to #192, not `v2.4.0`.

@@ -38,7 +38,13 @@ Add this step to your workflow to automatically set up ChromeDriver:
 
 ```yaml
 # Pinned to a full commit SHA (recommended)
-- uses: nanasess/setup-chromedriver@7e553dedcb968f1fde07d1566c39f3f97ea60b5b # v3.1.0
+- uses: nanasess/setup-chromedriver@<full-commit-sha> # v3.1.0
+```
+
+Look up the commit SHA of a release tag with:
+
+```bash
+gh api repos/nanasess/setup-chromedriver/commits/v3.1.0 --jq .sha
 ```
 
 That's it! ChromeDriver will be installed and added to your PATH.
