@@ -1,6 +1,9 @@
 name: "setup-chromedriver"
-description: "Setup chromedriver"
+description: "Install the ChromeDriver that matches your Chrome on Linux, macOS and Windows, including Arm runners and containers"
 author: "nanasess"
+branding:
+  icon: "download"
+  color: "blue"
 inputs:
   chromedriver-version:
     description: "The chromedriver version to install"
