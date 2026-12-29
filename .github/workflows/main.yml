@@ -20,7 +20,17 @@ on:
     paths:
       - '**'
       - '!*.md'
+  # Most breakages come from outside this repository (runner image updates, new
+  # Chrome releases, Chrome for Testing / apt repository changes), so run the
+  # whole suite daily. Off the top of the hour to avoid scheduling delays.
+  schedule:
+    - cron: '17 21 * * *' # 21:17 UTC = 06:17 JST
   workflow_dispatch:
+    inputs:
+      test_slack_notification:
+        description: 'Skip the test suites, force a failure and send the Slack notification'
+        type: boolean
+        default: false
 
 # 最小権限: 全ジョブ checkout / build / test のみで書き込み不要。
 permissions:
@@ -34,6 +44,8 @@ jobs:
   # (format-check is intentionally NOT run here -- it is non-gating; keeping it
   # out preserves the existing CI semantics.)
   build-and-test:
+    # Skipping this job also skips every suite that needs it.
+    if: ${{ !inputs.test_slack_notification }}
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -68,3 +80,49 @@ jobs:
   version-resolution-test:
     needs: build-and-test
     uses: ./.github/workflows/version-resolution-test.yml
+
+  # Forced failure used to verify the Slack notification path by hand.
+  simulate-failure:
+    if: ${{ inputs.test_slack_notification }}
+    runs-on: ubuntu-latest
+    permissions: {}
+    steps:
+      - run: |
+          echo "::error::Simulated failure to test the Slack notification"
+          exit 1
+
+  # Only scheduled runs notify: push / PR failures are already visible on the
+  # commit or PR. A timed-out job is reported as `cancelled`, so treat that as a
+  # failure too.
+  notify-slack:
+    needs:
+      - build-and-test
+      - nix-test
+      - windows-test
+      - container-test
+      - legacy-test
+      - version-resolution-test
+      - simulate-failure
+    if: >-
+      ${{ always()
+      && (github.event_name == 'schedule' || inputs.test_slack_notification)
+      && (contains(needs.*.result, 'failure') || contains(needs.*.result, 'cancelled')) }}
+    runs-on: ubuntu-latest
+    permissions: {}
+    steps:
+      - name: Notify Slack
+        env:
+          SLACK_WEBHOOK_URL: ${{ secrets.SLACK_WEBHOOK_URL }}
+          NEEDS: ${{ toJSON(needs) }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          if [[ -z "$SLACK_WEBHOOK_URL" ]]; then
+            echo "::error::The SLACK_WEBHOOK_URL secret is not set"
+            exit 1
+          fi
+          failed=$(jq -r '[to_entries[] | select(.value.result == "failure" or .value.result == "cancelled") | "\(.key) (\(.value.result))"] | join(", ")' <<< "$NEEDS")
+          jq -n --arg text ":x: *$GITHUB_REPOSITORY* - $GITHUB_WORKFLOW ($GITHUB_EVENT_NAME) failed on \`$GITHUB_REF_NAME\`
+          Failed jobs: $failed
+          <$RUN_URL|View run>" '{text: $text}' |
+            curl -sS --fail --retry 3 --max-time 30 -o /dev/null \
+              -H 'Content-Type: application/json' --data-binary @- "$SLACK_WEBHOOK_URL"
