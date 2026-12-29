@@ -203,7 +203,12 @@ jobs:
 
 ## 📚 Examples
 
-### Running Tests on Ubuntu/macOS with Xvfb
+### Running Tests
+
+In most cases installing ChromeDriver is all you need. Selenium 4 and other
+current WebDriver clients find `chromedriver` on the `PATH` and start it
+themselves, so there is no need to launch it in a separate step. Run Chrome in
+headless mode (`--headless=new`) and no display server is required either.
 
 ```yaml
 name: UI Tests
@@ -217,32 +222,69 @@ jobs:
 
       - uses: nanasess/setup-chromedriver@v3.1.0 # pinning a full commit SHA is recommended
 
+      - name: Run tests
+        run: npm test
+```
+
+### Running Tests with a Virtual Display (Linux)
+
+If your tests cannot run headless, wrap the test command in `xvfb-run`. It is
+preinstalled on the GitHub-hosted Ubuntu runners (x64 and Arm). macOS and
+Windows runners have a display already and need nothing extra.
+
+```yaml
+      - uses: nanasess/setup-chromedriver@v3.1.0 # pinning a full commit SHA is recommended
+
+      - name: Run tests
+        run: xvfb-run -a npm test
+```
+
+### Running ChromeDriver as a Server
+
+Some clients (for example Codeception's WebDriver module, or Selenium 3 style
+clients) do not start ChromeDriver themselves and expect it to listen on a URL
+such as `http://localhost:9515/wd/hub`. Start it in the background before the
+tests.
+
+> [!IMPORTANT]
+> Always pass `--port`. Recent ChromeDriver releases pick a random port when
+> it is omitted (observed with ChromeDriver 159: `Starting ChromeDriver ... on
+> port 0`), so a client connecting to `9515` cannot reach it.
+
+**Linux / macOS**
+
+```yaml
+      - uses: nanasess/setup-chromedriver@v3.1.0 # pinning a full commit SHA is recommended
+
       - name: Start ChromeDriver
-        run: |
-          export DISPLAY=:99
-          chromedriver --url-base=/wd/hub &
-          sudo Xvfb -ac :99 -screen 0 1280x1024x24 > /dev/null 2>&1 &
+        run: chromedriver --port=9515 --url-base=/wd/hub &
 
       - name: Run tests
         run: npm test
 ```
 
-### Running Tests on Windows
+On Linux, if the tests cannot run headless, start Xvfb as well and point
+ChromeDriver at it (not needed on macOS, which has no Xvfb):
 
 ```yaml
-name: Windows UI Tests
-on: [push, pull_request]
+      - name: Start ChromeDriver
+        run: |
+          Xvfb :99 -screen 0 1280x1024x24 > /dev/null 2>&1 &
+          DISPLAY=:99 chromedriver --port=9515 --url-base=/wd/hub &
+```
 
-jobs:
-  test:
-    runs-on: windows-latest
-    steps:
-      - uses: actions/checkout@v7.0.1 # check for the latest release
+**Windows**
 
+Use `Start-Process`. A trailing `&` does not work here: in PowerShell (the
+default shell on Windows runners) it creates a background job that ends with
+the step, and a process backgrounded from `shell: bash` does not survive the
+step either.
+
+```yaml
       - uses: nanasess/setup-chromedriver@v3.1.0 # pinning a full commit SHA is recommended
 
       - name: Start ChromeDriver
-        run: chromedriver --url-base=/wd/hub &
+        run: Start-Process chromedriver -ArgumentList '--port=9515', '--url-base=/wd/hub'
 
       - name: Run tests
         run: npm test
