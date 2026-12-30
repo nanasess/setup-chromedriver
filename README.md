@@ -120,10 +120,10 @@ same channel, for example from `browser-actions/setup-chrome`:
 steps:
   - uses: browser-actions/setup-chrome@v2.2.0 # check for the latest release
     with:
-      chrome-version: beta
+      chrome-version: 'beta'
   - uses: nanasess/setup-chromedriver@v3.1.0 # pinning a full commit SHA is recommended
     with:
-      chromedriver-version: beta
+      chromedriver-version: 'beta'
 ```
 
 > [!NOTE]
