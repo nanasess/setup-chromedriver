@@ -6,7 +6,7 @@ body:
     attributes:
       label: Action reference
       description: The full `uses:` value from your workflow, with the version or commit SHA.
-      placeholder: nanasess/setup-chromedriver@v3.1.0
+      placeholder: nanasess/setup-chromedriver@v3.2.0
     validations:
       required: true
   - type: input
