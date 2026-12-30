@@ -47,7 +47,8 @@ Look up the commit SHA of a release tag with:
 gh api repos/nanasess/setup-chromedriver/commits/v3.2.0 --jq .sha
 ```
 
-That's it! ChromeDriver will be installed and added to your PATH.
+That's it! ChromeDriver is installed and can be run as `chromedriver` in the
+following steps (see [Install Locations](#install-locations)).
 
 > [!IMPORTANT]
 > **Pin to a full commit SHA or an exact patch version** — as a hedge against
@@ -246,6 +247,24 @@ steps:
       # bash would interpret if they were embedded in the script.
       CHROMEDRIVER_PATH: ${{ steps.chromedriver.outputs.chromedriver-path }}
 ```
+
+### Install Locations
+
+| Platform | Location |
+|----------|----------|
+| Linux / macOS | `/usr/local/bin/chromedriver` |
+| Windows | `C:\SeleniumWebDrivers\ChromeDriver\chromedriver.exe` |
+
+These directories are already on the `PATH` of the GitHub-hosted runners. On
+self-hosted runners and custom images they may not be. Since `v4.0.0`:
+
+- **Windows**: the directory is added to `PATH` when it is missing.
+- **Linux / macOS**: `PATH` is not changed, because putting `/usr/local/bin`
+  first could override tools set up by earlier steps, such as the `node` of
+  `actions/setup-node`.
+- **All platforms**: the action warns when `chromedriver` is not found, or when
+  another `chromedriver` comes first on `PATH`. Use the `chromedriver-path`
+  output to run the installed one.
 
 ## 📚 Examples
 

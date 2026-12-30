@@ -47,6 +47,7 @@ The installation logic is implemented natively in TypeScript (no shell-out to
    - `legacy.ts` - Legacy (<115) download shared by both platforms, with fallback when the requested version does not exist
    - `unix.ts` - Linux/macOS install (apt dependency setup via `@actions/exec`, legacy/modern split)
    - `windows.ts` - Windows install (FileVersion detection, legacy/modern split)
+   - `path.ts` - Makes `chromedriver` resolve to the installed binary (Windows `addPath`), or warns when it does not
    - `result.ts` - `InstallResult` returned by both installers and exposed as the action outputs
 
 ### Key Components
@@ -67,9 +68,10 @@ shell-equivalence test in `__tests__/shell-logic.sh` is independent of those
 removed scripts and is retained as a regression guard for the pure helpers.)
 
 Install locations (`/usr/local/bin/chromedriver`,
-`C:\SeleniumWebDrivers\ChromeDriver`) are unchanged, and no `core.addPath` is
-added (the implicit PATH resolution via the well-known install directory is
-preserved). One deliberate behavior change from the original ps1: modern
+`C:\SeleniumWebDrivers\ChromeDriver`) are unchanged. `path.ts` calls
+`core.addPath` only on Windows, and only when the directory is not on PATH.
+Never add `/usr/local/bin`: it would shadow tools set up by earlier steps (e.g.
+the `node` of `actions/setup-node`), so Linux / macOS only get a warning. One deliberate behavior change from the original ps1: modern
 (>=115) Windows installs now use the native `win64` ChromeDriver build instead
 of `win32`.
 

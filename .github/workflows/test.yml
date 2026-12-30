@@ -137,3 +137,6 @@ jobs:
           sudo Xvfb -ac :99 -screen 0 1280x1024x24 > /dev/null 2>&1 & # disable headless mode
         fi
         node --disable-warning=ExperimentalWarning $GITHUB_WORKSPACE/__tests__/chromedriver.ts
+    - name: Check the PATH handling
+      shell: bash
+      run: bash .github/scripts/test-path.sh

@@ -107,3 +107,6 @@ jobs:
     - name: setup
       run: |
         node --disable-warning=ExperimentalWarning "$Env:GITHUB_WORKSPACE\__tests__\chromedriver.ts"
+    - name: Check the PATH handling
+      shell: bash
+      run: bash .github/scripts/test-path.sh

@@ -3,7 +3,7 @@ const __WEBPACK_EXTERNAL_createRequire_require = __WEBPACK_EXTERNAL_createRequir
 import { EOL as __WEBPACK_EXTERNAL_MODULE_os_EOL__, arch as __WEBPACK_EXTERNAL_MODULE_os_arch__, default as __WEBPACK_EXTERNAL_MODULE_os_default__ } from "os";
 import { randomUUID as __WEBPACK_EXTERNAL_MODULE_crypto_randomUUID__ } from "crypto";
 import { appendFileSync as __WEBPACK_EXTERNAL_MODULE_fs_appendFileSync__, constants as __WEBPACK_EXTERNAL_MODULE_fs_constants__, createWriteStream as __WEBPACK_EXTERNAL_MODULE_fs_createWriteStream__, existsSync as __WEBPACK_EXTERNAL_MODULE_fs_existsSync__, promises as __WEBPACK_EXTERNAL_MODULE_fs_promises__ } from "fs";
-import { basename as __WEBPACK_EXTERNAL_MODULE_path_basename__, delimiter as __WEBPACK_EXTERNAL_MODULE_path_delimiter__, dirname as __WEBPACK_EXTERNAL_MODULE_path_dirname__, extname as __WEBPACK_EXTERNAL_MODULE_path_extname__, join as __WEBPACK_EXTERNAL_MODULE_path_join__, relative as __WEBPACK_EXTERNAL_MODULE_path_relative__, resolve as __WEBPACK_EXTERNAL_MODULE_path_resolve__, sep as __WEBPACK_EXTERNAL_MODULE_path_sep__ } from "path";
+import { basename as __WEBPACK_EXTERNAL_MODULE_path_basename__, delimiter as __WEBPACK_EXTERNAL_MODULE_path_delimiter__, dirname as __WEBPACK_EXTERNAL_MODULE_path_dirname__, extname as __WEBPACK_EXTERNAL_MODULE_path_extname__, join as __WEBPACK_EXTERNAL_MODULE_path_join__, relative as __WEBPACK_EXTERNAL_MODULE_path_relative__, resolve as __WEBPACK_EXTERNAL_MODULE_path_resolve__, sep as __WEBPACK_EXTERNAL_MODULE_path_sep__, win32 as __WEBPACK_EXTERNAL_MODULE_path_win32__ } from "path";
 import * as __WEBPACK_EXTERNAL_MODULE_http__ from "http";
 import * as __WEBPACK_EXTERNAL_MODULE_https__ from "https";
 import "string_decoder";
@@ -11,6 +11,7 @@ import { EventEmitter as __WEBPACK_EXTERNAL_MODULE_events_EventEmitter__ } from 
 import { spawn as __WEBPACK_EXTERNAL_MODULE_child_process_spawn__ } from "child_process";
 import { ok as __WEBPACK_EXTERNAL_MODULE_assert_ok__ } from "assert";
 import { setTimeout as __WEBPACK_EXTERNAL_MODULE_timers_setTimeout__ } from "timers";
+import { realpath as __WEBPACK_EXTERNAL_MODULE_fs_promises_f8dae9d1_realpath__ } from "fs/promises";
 import { pipeline as __WEBPACK_EXTERNAL_MODULE_stream_pipeline__ } from "stream";
 import { promisify as __WEBPACK_EXTERNAL_MODULE_util_promisify__ } from "util";
 import { crc32 as __WEBPACK_EXTERNAL_MODULE_zlib_crc32__, inflateRawSync as __WEBPACK_EXTERNAL_MODULE_zlib_inflateRawSync__ } from "zlib";
@@ -39021,7 +39022,6 @@ function getDetails() {
 /* unused harmony import specifier */ var core_prepareKeyValueMessage;
 /* unused harmony import specifier */ var core_toCommandValue;
 /* unused harmony import specifier */ var core_toCommandProperties;
-/* unused harmony import specifier */ var core_path;
 /* unused harmony import specifier */ var core_OidcClient;
 var core_awaiter = (undefined && undefined.__awaiter) || function (thisArg, _arguments, P, generator) {
     function adopt(value) { return value instanceof P ? value : new P(function (resolve) { resolve(value); }); }
@@ -39109,12 +39109,12 @@ function core_setSecret(secret) {
 function addPath(inputPath) {
     const filePath = process.env['GITHUB_PATH'] || '';
     if (filePath) {
-        core_issueFileCommand('PATH', inputPath);
+        issueFileCommand('PATH', inputPath);
     }
     else {
-        core_issueCommand('add-path', {}, inputPath);
+        issueCommand('add-path', {}, inputPath);
     }
-    process.env['PATH'] = `${inputPath}${core_path.delimiter}${process.env['PATH']}`;
+    process.env['PATH'] = `${inputPath}${__WEBPACK_EXTERNAL_MODULE_path_delimiter__}${process.env['PATH']}`;
 }
 /**
  * Gets the value of an input.
@@ -39618,6 +39618,68 @@ async function resolveRequestedVersion(requested) {
     }
     info(`The current ${channel} version is ${version}`);
     return version;
+}
+
+;// external "fs/promises"
+
+;// ./lib/installer/path.js
+/**
+ * Makes sure that running `chromedriver` by name starts the installed binary.
+ *
+ * The install directories are on PATH on the GitHub-hosted runners, but not
+ * necessarily on self-hosted runners or custom images (#573).
+ */
+
+
+
+
+/** Resolve symlinks, falling back to the path itself (e.g. broken links). */
+async function resolvePath(file) {
+    try {
+        return await __WEBPACK_EXTERNAL_MODULE_fs_promises_f8dae9d1_realpath__(file);
+    }
+    catch {
+        return file;
+    }
+}
+/** Whether PATH contains the directory. Windows paths are case-insensitive. */
+function isOnWindowsPath(directory) {
+    const normalize = (p) => __WEBPACK_EXTERNAL_MODULE_path_win32__.resolve(p).toLowerCase();
+    return (process.env.PATH ?? "")
+        .split(";")
+        .some((entry) => entry && normalize(entry) === normalize(directory));
+}
+/**
+ * Add the install directory to PATH where that is safe, and warn when
+ * `chromedriver` still does not resolve to the installed binary.
+ */
+async function ensureOnPath(chromedriverPath, platform) {
+    const isWindows = platform === "win32";
+    // The Windows directory only holds ChromeDriver. `/usr/local/bin` is shared:
+    // `core.addPath` puts it first, where its other tools would take precedence
+    // over those of earlier steps (e.g. the `node` of actions/setup-node).
+    if (isWindows) {
+        const directory = __WEBPACK_EXTERNAL_MODULE_path_win32__.dirname(chromedriverPath);
+        if (!isOnWindowsPath(directory)) {
+            info(`Adding ${directory} to PATH`);
+            addPath(directory);
+        }
+    }
+    const found = await which("chromedriver", false);
+    if (found) {
+        const [actual, expected] = await Promise.all([
+            resolvePath(found),
+            resolvePath(chromedriverPath),
+        ]);
+        if (actual === expected ||
+            (isWindows && actual.toLowerCase() === expected.toLowerCase())) {
+            return;
+        }
+    }
+    const problem = found
+        ? `\`chromedriver\` runs ${found}, which comes first on PATH, instead of the installed ${chromedriverPath}.`
+        : `ChromeDriver was installed to ${chromedriverPath}, but that directory is not on PATH.`;
+    warning(`${problem} Use the \`chromedriver-path\` output to run the installed version, or fix PATH.`);
 }
 
 // EXTERNAL MODULE: ./node_modules/.pnpm/semver@7.8.6/node_modules/semver/index.js
@@ -40791,8 +40853,8 @@ async function downloadLegacyVersion(version, arch) {
  *   - Chrome major-version detection and the legacy (<115) vs modern (>=115)
  *     download / install split.
  *   - Installation to `/usr/local/bin/chromedriver` via `mv` (with `sudo` when
- *     available). We deliberately do NOT add `core.addPath` here, preserving
- *     the implicit PATH resolution via the well-known install directory.
+ *     available). PATH is never changed; path.ts explains why, and warns when
+ *     `chromedriver` does not resolve to the installed binary.
  *
  * The pure parsing / URL / JSON logic lives in `../chromedriver-helper` and is
  * reused here rather than reimplemented. HTTP, download/extract and version
@@ -41070,9 +41132,7 @@ async function installOnUnix(opts) {
  *      `chromedriver.exe` to `C:\SeleniumWebDrivers\ChromeDriver`.
  *
  * The install location (`C:\SeleniumWebDrivers\ChromeDriver`) is unchanged from
- * the original script, and no PATH manipulation (`core.addPath`) is performed,
- * matching the original behavior which relied on the directory already being on
- * the runner's PATH.
+ * the original script. PATH is handled by the caller (see path.ts).
  */
 
 
@@ -41143,6 +41203,7 @@ async function installOnWindows(opts) {
 
 
 
+
 async function run() {
     try {
         console.log(`##setup chromedriver`);
@@ -41162,6 +41223,7 @@ async function run() {
         setOutput("chromedriver-version", result.chromedriverVersion);
         setOutput("chromedriver-path", result.chromedriverPath);
         setOutput("chrome-version", result.chromeVersion);
+        await ensureOnPath(result.chromedriverPath, process.platform);
     }
     catch (error) {
         if (error instanceof Error) {
