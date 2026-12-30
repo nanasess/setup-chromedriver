@@ -104,8 +104,7 @@ async function commandExists(command: string): Promise<boolean> {
 
 /**
  * Install the apt dependencies required for the Linux arches (linux64 /
- * linux-arm64): the Chrome package itself (via the Google apt repository) plus
- * `unzip` and, when missing, `sudo`.
+ * linux-arm64): the Chrome package itself (via the Google apt repository).
  *
  * Resolves to `void`. The `chromeapp` default (`google-chrome-stable`) is
  * applied by the caller (`installOnUnix`) so that it propagates to version
@@ -174,30 +173,14 @@ async function installLinuxDependencies(
     app = "google-chrome-stable";
   }
 
-  // Build the `apps[]` array of packages to apt-install. This diverges
-  // intentionally from setup-chromedriver.sh, which also added `curl` and `jq`.
-  // The native implementation performs HTTP via Node (@actions/tool-cache /
-  // typed-rest-client) and parses JSON with `JSON.parse`, so neither binary is
-  // used anymore — installing them would be dead weight and adds friction to
-  // minimal `container:` images. `unzip` is still required because
-  // `@actions/tool-cache.extractZip` shells out to it on Unix.
-  const apps: string[] = [];
-  // `test -z "${sudo}" && apps+=(sudo)`
-  if (!sudo) {
-    apps.push("sudo");
-  }
+  // Chrome is the only package installed. setup-chromedriver.sh also installed
+  // `curl`, `jq`, `unzip` and `sudo`, but HTTP, JSON and (without `unzip`) the
+  // extraction are handled by Node, and without `sudo` the commands are run
+  // directly. Not touching apt when Chrome is present also lets non-root
+  // containers without `sudo` work.
   // `type -a "${CHROMEAPP}" > /dev/null 2>&1 || apps+=("${APP}")`
   if (!(await commandExists(chromeApp))) {
-    apps.push(app);
-  }
-  // `type -a unzip > /dev/null 2>&1 || apps+=(unzip)`
-  if (!(await commandExists("unzip"))) {
-    apps.push("unzip");
-  }
-
-  // `if (("${#apps[@]}")); then`
-  if (apps.length > 0) {
-    core.info(`Installing ${apps.join(" ")}...`);
+    core.info(`Installing ${app}...`);
     // `export DEBIAN_FRONTEND=noninteractive`
     const env = { ...process.env, DEBIAN_FRONTEND: "noninteractive" };
     // `${sudo} apt-get update`
@@ -206,7 +189,7 @@ async function installLinuxDependencies(
     await runWithSudo(
       sudo,
       "apt-get",
-      ["install", "-y", "--no-install-recommends", ...apps],
+      ["install", "-y", "--no-install-recommends", app],
       { env },
     );
   }

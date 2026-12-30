@@ -1,4 +1,10 @@
+import * as core from "@actions/core";
+import * as io from "@actions/io";
 import * as tc from "@actions/tool-cache";
+import { randomUUID } from "crypto";
+import * as path from "path";
+
+import { extractZipWithNode } from "./zip.js";
 
 /** The requested archive does not exist (HTTP 404). */
 export class ArchiveNotFoundError extends Error {}
@@ -37,8 +43,7 @@ export async function downloadAndExtractZip(
   for (let attempt = 1; attempt <= maxRetries; attempt++) {
     try {
       const zipPath = await tc.downloadTool(url);
-      const extractedDir = await tc.extractZip(zipPath);
-      return extractedDir;
+      return await extractZip(zipPath);
     } catch (error) {
       if (
         options.throwOnNotFound &&
@@ -62,4 +67,19 @@ export async function downloadAndExtractZip(
   throw new Error(
     `Failed to download and extract ChromeDriver from ${url} after ${maxRetries} attempts: ${message}`,
   );
+}
+
+/**
+ * `tc.extractZip` requires the `unzip` command on Linux / macOS, which minimal
+ * `container:` images do not ship. Extract with Node when it is missing.
+ */
+async function extractZip(zipPath: string): Promise<string> {
+  if (process.platform === "win32" || (await io.which("unzip", false))) {
+    return tc.extractZip(zipPath);
+  }
+  core.debug("unzip is not available; extracting with Node");
+  const dest = path.join(path.dirname(zipPath), randomUUID());
+  await io.mkdirP(dest);
+  await extractZipWithNode(zipPath, dest);
+  return dest;
 }

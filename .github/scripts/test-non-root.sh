@@ -1,0 +1,28 @@
+#!/usr/bin/env bash
+# Run dist/index.js as a non-root user in a container that has Chrome, but
+# neither sudo nor unzip.
+set -euo pipefail
+
+docker build -q -t setup-chromedriver-non-root - <<'DOCKERFILE'
+FROM node:24-slim
+RUN apt-get update \
+  && apt-get install -y --no-install-recommends ca-certificates curl \
+  && curl -fsSL -o /tmp/chrome.deb https://dl.google.com/linux/direct/google-chrome-stable_current_amd64.deb \
+  && apt-get install -y --no-install-recommends /tmp/chrome.deb \
+  && chown node /usr/local/bin
+RUN ! command -v sudo && ! command -v unzip
+USER node
+DOCKERFILE
+
+# The detected version, a modern one and a legacy one.
+for version in "" 131 114; do
+  echo "::group::chromedriver-version: '$version'"
+  docker run --rm -v "$PWD:/action:ro" \
+    -e RUNNER_TEMP=/tmp -e RUNNER_TOOL_CACHE=/tmp \
+    -e "INPUT_CHROMEDRIVER-VERSION=$version" -e "EXPECT=$version" \
+    setup-chromedriver-non-root sh -c '
+      node /action/dist/index.js || exit 1
+      expect=${EXPECT:-$(google-chrome-stable --version | sed "s/[^0-9]*\([0-9]*\).*/\1/")}
+      chromedriver --version | grep "^ChromeDriver $expect\."'
+  echo "::endgroup::"
+done

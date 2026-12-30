@@ -53,9 +53,9 @@ jobs:
       # Install only the base prerequisites the action cannot bootstrap itself.
       #
       # These run BEFORE actions/checkout, because checkout needs `git`, which
-      # the *-slim images do not ship. `unzip` extracts ChromeDriver,
-      # `ca-certificates` lets apt reach the HTTPS Chrome repository, and `sudo`
-      # covers non-root images (#32). Notably absent: gnupg / curl / wget — the
+      # the *-slim images do not ship, and
+      # `ca-certificates` lets apt reach the HTTPS Chrome repository. Notably
+      # absent: sudo / unzip (#577) and gnupg / curl / wget — the
       # action now downloads Google's signing key natively and installs it as a
       # `signed-by` keyring, and Google Chrome itself is NOT installed here so
       # that the action's own install path is exercised (#243).
@@ -64,7 +64,8 @@ jobs:
         run: |
           apt-get update
           apt-get install -y --no-install-recommends \
-            git sudo ca-certificates unzip
+            git ca-certificates
+          for c in sudo unzip; do command -v "$c" || true; done > /tmp/tools
 
       # Check out the current commit so `uses: ./` exercises this revision of
       # the action (gating pushes / PRs).
@@ -92,6 +93,10 @@ jobs:
           EXPECT_CHROME: detected
         run: bash .github/scripts/check-outputs.sh
 
+      - name: Check that sudo and unzip were not installed (#577)
+        run: |
+          for c in sudo unzip; do command -v "$c" || true; done | diff /tmp/tools -
+
       # Smoke test: prove both binaries installed and are runnable inside the
       # container. `--version` checks the binary loads; the headless `--dump-dom`
       # run actually starts Chrome's renderer, so it fails if the action's
@@ -106,3 +111,13 @@ jobs:
           chromedriver --version
           google-chrome-stable --headless=new --no-sandbox --disable-gpu \
             --dump-dom about:blank > /dev/null
+
+  # Chrome is installed, but there is no sudo and the user is not root (#37).
+  # `container:` jobs need root for actions/checkout, so run the bundle directly.
+  non-root:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - run: bash .github/scripts/test-non-root.sh

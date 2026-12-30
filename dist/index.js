@@ -13,6 +13,7 @@ import { ok as __WEBPACK_EXTERNAL_MODULE_assert_ok__ } from "assert";
 import { setTimeout as __WEBPACK_EXTERNAL_MODULE_timers_setTimeout__ } from "timers";
 import { pipeline as __WEBPACK_EXTERNAL_MODULE_stream_pipeline__ } from "stream";
 import { promisify as __WEBPACK_EXTERNAL_MODULE_util_promisify__ } from "util";
+import { crc32 as __WEBPACK_EXTERNAL_MODULE_zlib_crc32__, inflateRawSync as __WEBPACK_EXTERNAL_MODULE_zlib_inflateRawSync__ } from "zlib";
 /******/ var __webpack_modules__ = ({
 
 /***/ 1919
@@ -40434,7 +40435,96 @@ function _unique(values) {
     return Array.from(new Set(values));
 }
 //# sourceMappingURL=tool-cache.js.map
+;// external "zlib"
+
+;// ./lib/installer/zip.js
+/**
+ * Minimal zip extraction for Linux / macOS environments without `unzip`.
+ *
+ * Supports what the ChromeDriver archives use: stored / deflated entries
+ * without encryption, zip64 or multiple disks. Anything else is rejected.
+ */
+
+
+
+const END_SIGNATURE = 0x06054b50;
+const CENTRAL_SIGNATURE = 0x02014b50;
+const LOCAL_SIGNATURE = 0x04034b50;
+const END_SIZE = 22;
+const MAX_COMMENT_SIZE = 0xffff;
+/** Extract `zipPath` into the existing directory `dest`. */
+async function extractZipWithNode(zipPath, dest) {
+    const zip = await __WEBPACK_EXTERNAL_MODULE_fs_promises__.readFile(zipPath);
+    const root = __WEBPACK_EXTERNAL_MODULE_path_resolve__(dest);
+    const end = findEndRecord(zip);
+    const count = zip.readUInt16LE(end + 10);
+    let offset = zip.readUInt32LE(end + 16);
+    for (let i = 0; i < count; i++) {
+        expectSignature(zip, offset, CENTRAL_SIGNATURE);
+        const flags = zip.readUInt16LE(offset + 8);
+        const method = zip.readUInt16LE(offset + 10);
+        const expectedCrc = zip.readUInt32LE(offset + 16);
+        const compressedSize = zip.readUInt32LE(offset + 20);
+        const size = zip.readUInt32LE(offset + 24);
+        const nameLength = zip.readUInt16LE(offset + 28);
+        const extraLength = zip.readUInt16LE(offset + 30);
+        const commentLength = zip.readUInt16LE(offset + 32);
+        // The upper half holds the Unix mode, including the executable bits.
+        const mode = (zip.readUInt32LE(offset + 38) >>> 16) & 0o777;
+        const localOffset = zip.readUInt32LE(offset + 42);
+        const name = zip.toString("utf8", offset + 46, offset + 46 + nameLength);
+        offset += 46 + nameLength + extraLength + commentLength;
+        const target = __WEBPACK_EXTERNAL_MODULE_path_resolve__(root, name);
+        if (target !== root && !target.startsWith(root + __WEBPACK_EXTERNAL_MODULE_path_sep__)) {
+            throw new Error(`Invalid zip: "${name}" is outside of the destination`);
+        }
+        if (name.endsWith("/")) {
+            await __WEBPACK_EXTERNAL_MODULE_fs_promises__.mkdir(target, { recursive: true });
+            continue;
+        }
+        if (flags & 1 || (method !== 0 && method !== 8)) {
+            throw new Error(`Unsupported zip: "${name}" uses method ${method}`);
+        }
+        expectSignature(zip, localOffset, LOCAL_SIGNATURE);
+        // The local header has its own name / extra lengths.
+        const start = localOffset +
+            30 +
+            zip.readUInt16LE(localOffset + 26) +
+            zip.readUInt16LE(localOffset + 28);
+        const compressed = zip.subarray(start, start + compressedSize);
+        const data = method === 8
+            ? __WEBPACK_EXTERNAL_MODULE_zlib_inflateRawSync__(compressed, { maxOutputLength: Math.max(size, 1) })
+            : compressed;
+        if (data.length !== size || __WEBPACK_EXTERNAL_MODULE_zlib_crc32__(data) !== expectedCrc) {
+            throw new Error(`Invalid zip: "${name}" is corrupted`);
+        }
+        await __WEBPACK_EXTERNAL_MODULE_fs_promises__.mkdir(__WEBPACK_EXTERNAL_MODULE_path_dirname__(target), { recursive: true });
+        await __WEBPACK_EXTERNAL_MODULE_fs_promises__.writeFile(target, data, { mode: mode || 0o644 });
+    }
+}
+/** Find the end of central directory record, which a comment may follow. */
+function findEndRecord(zip) {
+    const last = zip.length - END_SIZE;
+    const first = Math.max(0, last - MAX_COMMENT_SIZE);
+    for (let offset = last; offset >= first; offset--) {
+        if (zip.readUInt32LE(offset) === END_SIGNATURE) {
+            return offset;
+        }
+    }
+    throw new Error("Invalid zip: end of central directory not found");
+}
+function expectSignature(zip, offset, signature) {
+    if (offset + 4 > zip.length || zip.readUInt32LE(offset) !== signature) {
+        throw new Error("Invalid zip: unexpected record");
+    }
+}
+
 ;// ./lib/installer/download.js
+
+
+
+
+
 
 /** The requested archive does not exist (HTTP 404). */
 class ArchiveNotFoundError extends Error {
@@ -40470,8 +40560,7 @@ async function downloadAndExtractZip(url, options = {}) {
     for (let attempt = 1; attempt <= maxRetries; attempt++) {
         try {
             const zipPath = await downloadTool(url);
-            const extractedDir = await extractZip(zipPath);
-            return extractedDir;
+            return await download_extractZip(zipPath);
         }
         catch (error) {
             if (options.throwOnNotFound &&
@@ -40489,6 +40578,20 @@ async function downloadAndExtractZip(url, options = {}) {
     }
     const message = lastError instanceof Error ? lastError.message : String(lastError);
     throw new Error(`Failed to download and extract ChromeDriver from ${url} after ${maxRetries} attempts: ${message}`);
+}
+/**
+ * `tc.extractZip` requires the `unzip` command on Linux / macOS, which minimal
+ * `container:` images do not ship. Extract with Node when it is missing.
+ */
+async function download_extractZip(zipPath) {
+    if (process.platform === "win32" || (await which("unzip", false))) {
+        return extractZip(zipPath);
+    }
+    core_debug("unzip is not available; extracting with Node");
+    const dest = __WEBPACK_EXTERNAL_MODULE_path_join__(__WEBPACK_EXTERNAL_MODULE_path_dirname__(zipPath), __WEBPACK_EXTERNAL_MODULE_crypto_randomUUID__());
+    await mkdirP(dest);
+    await extractZipWithNode(zipPath, dest);
+    return dest;
 }
 
 ;// ./lib/installer/version.js
@@ -40746,8 +40849,7 @@ async function commandExists(command) {
 }
 /**
  * Install the apt dependencies required for the Linux arches (linux64 /
- * linux-arm64): the Chrome package itself (via the Google apt repository) plus
- * `unzip` and, when missing, `sudo`.
+ * linux-arm64): the Chrome package itself (via the Google apt repository).
  *
  * Resolves to `void`. The `chromeapp` default (`google-chrome-stable`) is
  * applied by the caller (`installOnUnix`) so that it propagates to version
@@ -40805,35 +40907,20 @@ async function installLinuxDependencies(sudo, chromeapp, arch) {
         // `APP=google-chrome-stable`
         app = "google-chrome-stable";
     }
-    // Build the `apps[]` array of packages to apt-install. This diverges
-    // intentionally from setup-chromedriver.sh, which also added `curl` and `jq`.
-    // The native implementation performs HTTP via Node (@actions/tool-cache /
-    // typed-rest-client) and parses JSON with `JSON.parse`, so neither binary is
-    // used anymore — installing them would be dead weight and adds friction to
-    // minimal `container:` images. `unzip` is still required because
-    // `@actions/tool-cache.extractZip` shells out to it on Unix.
-    const apps = [];
-    // `test -z "${sudo}" && apps+=(sudo)`
-    if (!sudo) {
-        apps.push("sudo");
-    }
+    // Chrome is the only package installed. setup-chromedriver.sh also installed
+    // `curl`, `jq`, `unzip` and `sudo`, but HTTP, JSON and (without `unzip`) the
+    // extraction are handled by Node, and without `sudo` the commands are run
+    // directly. Not touching apt when Chrome is present also lets non-root
+    // containers without `sudo` work.
     // `type -a "${CHROMEAPP}" > /dev/null 2>&1 || apps+=("${APP}")`
     if (!(await commandExists(chromeApp))) {
-        apps.push(app);
-    }
-    // `type -a unzip > /dev/null 2>&1 || apps+=(unzip)`
-    if (!(await commandExists("unzip"))) {
-        apps.push("unzip");
-    }
-    // `if (("${#apps[@]}")); then`
-    if (apps.length > 0) {
-        info(`Installing ${apps.join(" ")}...`);
+        info(`Installing ${app}...`);
         // `export DEBIAN_FRONTEND=noninteractive`
         const env = { ...process.env, DEBIAN_FRONTEND: "noninteractive" };
         // `${sudo} apt-get update`
         await runWithSudo(sudo, "apt-get", ["update"], { env });
         // `${sudo} apt-get install -y --no-install-recommends "${apps[@]}"`
-        await runWithSudo(sudo, "apt-get", ["install", "-y", "--no-install-recommends", ...apps], { env });
+        await runWithSudo(sudo, "apt-get", ["install", "-y", "--no-install-recommends", app], { env });
     }
 }
 /**
