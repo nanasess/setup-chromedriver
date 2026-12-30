@@ -1,0 +1,60 @@
+name: Bug report
+description: Report a problem with setup-chromedriver
+body:
+  - type: input
+    id: uses
+    attributes:
+      label: Action reference
+      description: The full `uses:` value from your workflow, with the version or commit SHA.
+      placeholder: nanasess/setup-chromedriver@v3.1.0
+    validations:
+      required: true
+  - type: input
+    id: runner
+    attributes:
+      label: Runner label
+      description: The `runs-on:` value of the job. Say so if it is a self-hosted runner.
+      placeholder: ubuntu-24.04
+    validations:
+      required: true
+  - type: dropdown
+    id: container
+    attributes:
+      label: Does the job run in a `container:`?
+      options:
+        - "No"
+        - "Yes (add the image name under Inputs)"
+    validations:
+      required: true
+  - type: textarea
+    id: inputs
+    attributes:
+      label: Inputs
+      description: The `with:` values passed to the action, and the container image if there is one. Write "none" if you use the defaults.
+      placeholder: |
+        chromedriver-version: 131.0.6778.87
+        chromeapp: google-chrome-beta
+    validations:
+      required: true
+  - type: input
+    id: chrome-version
+    attributes:
+      label: Chrome version
+      description: The version of Chrome on the runner, for example from `google-chrome --version`. Write "not installed" if there is none.
+    validations:
+      required: true
+  - type: textarea
+    id: log
+    attributes:
+      label: Action log
+      description: The log of the setup-chromedriver step. Remove any secrets first.
+      render: text
+    validations:
+      required: true
+  - type: textarea
+    id: details
+    attributes:
+      label: What went wrong?
+      description: What you expected, and what happened instead.
+    validations:
+      required: true
