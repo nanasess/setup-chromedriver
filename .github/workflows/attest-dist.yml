@@ -1,0 +1,63 @@
+name: "Attest dist"
+# Users execute the committed dist/index.js. Rebuild it from the sources of the
+# same commit and, only when both are identical, publish a build provenance
+# attestation for it, so that `gh attestation verify` can tell where it is from.
+#
+# Runs for every push to main: the commit of a release has to be attested before
+# the release is published (see "Releasing" in CLAUDE.md).
+on:
+  push:
+    branches:
+      - main
+
+permissions: {}
+
+jobs:
+  # Runs third-party code (the build dependencies), so it gets no write access.
+  build:
+    if: github.repository == 'nanasess/setup-chromedriver'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    outputs:
+      sha256: ${{ steps.digest.outputs.sha256 }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+      # No dependency cache: it is shared with other workflows.
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+      - run: pnpm install --frozen-lockfile
+      - name: Build from scratch
+        run: |
+          rm -rf lib dist/index.js
+          pnpm build
+          pnpm package
+      - id: digest
+        run: echo "sha256=$(sha256sum dist/index.js | cut -d ' ' -f 1)" >> "$GITHUB_OUTPUT"
+
+  attest:
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      id-token: write
+      attestations: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Compare the committed dist/index.js with the build
+        env:
+          BUILT: ${{ needs.build.outputs.sha256 }}
+        run: |
+          if ! sha256sum --check <<< "$BUILT  dist/index.js"; then
+            echo "::error::The committed dist/index.js does not match the build. It is not attested."
+            exit 1
+          fi
+      - uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4.2.2
+        with:
+          subject-path: dist/index.js

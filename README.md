@@ -196,6 +196,24 @@ jobs:
       - run: chromedriver --version
 ```
 
+### Verify the Build
+
+The action runs the bundled `dist/index.js`. Since `v4.0.0` it comes with a
+[build provenance attestation](https://docs.github.com/en/actions/concepts/security/artifact-attestations),
+which shows that the file was built from this repository's `main` branch on
+GitHub Actions. To verify the version you use, set `REF` to its tag or commit
+SHA:
+
+```bash
+REF=v4.0.0
+gh api -H "Accept: application/vnd.github.raw" \
+  "repos/nanasess/setup-chromedriver/contents/dist/index.js?ref=$REF" > index.js
+gh attestation verify index.js \
+  --repo nanasess/setup-chromedriver \
+  --signer-workflow nanasess/setup-chromedriver/.github/workflows/attest-dist.yml \
+  --source-ref refs/heads/main
+```
+
 ## 🖥️ Platform Support
 
 | Platform          | Versions                                                                 |
