@@ -27,7 +27,8 @@ jest.unstable_mockModule("typed-rest-client/HttpClient.js", () => ({
   })),
 }));
 
-const { fetchText, fetchJson } = await import("../src/installer/http.js");
+const { fetchText, fetchJson, HttpStatusError } =
+  await import("../src/installer/http.js");
 
 /**
  * Build a fake typed-rest-client response with the given status code and body.
@@ -108,6 +109,17 @@ describe("installer/http", () => {
       expect(mockGet).toHaveBeenCalledTimes(1);
       // Body is drained even on failure so the socket can be released.
       expect(response.readBody).toHaveBeenCalled();
+    });
+
+    it("exposes the status code of a failed response", async () => {
+      mockGet.mockResolvedValueOnce(makeResponse(404, "not found"));
+
+      const error = await runWithTimers(
+        fetchText("https://example.com/missing").catch((e: unknown) => e),
+      );
+
+      expect(error).toBeInstanceOf(HttpStatusError);
+      expect(error).toMatchObject({ statusCode: 404 });
     });
 
     it("retries transient 5xx responses and succeeds when one eventually returns 2xx", async () => {

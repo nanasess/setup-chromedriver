@@ -102,8 +102,14 @@ export function convertArchForModernAPI(arch: string): string {
 // URL construction (Legacy API)
 // ---------------------------------------------------------------------------
 
-export function buildLegacyLatestReleaseUrl(majorVersion: number): string {
-  return `https://chromedriver.storage.googleapis.com/LATEST_RELEASE_${majorVersion}`;
+/**
+ * @param versionPrefix A major version (`114`) or a `major.minor.build` prefix
+ *   (`114.0.5735`). The API publishes a LATEST_RELEASE file for both.
+ */
+export function buildLegacyLatestReleaseUrl(
+  versionPrefix: number | string,
+): string {
+  return `https://chromedriver.storage.googleapis.com/LATEST_RELEASE_${versionPrefix}`;
 }
 
 export function buildLegacyDownloadUrl(version: string, arch: string): string {

@@ -134,13 +134,14 @@ export async function resolveModernDownload(
 }
 
 /**
- * Resolve the latest legacy (<115) ChromeDriver release for a major version.
+ * Resolve the latest legacy (<115) ChromeDriver release for a major version or
+ * a `major.minor.build` prefix.
  *
  * Mirrors `curl .../LATEST_RELEASE_$major` and returns the trimmed version.
  */
 export async function resolveLegacyVersion(
-  majorVersion: number,
+  versionPrefix: number | string,
 ): Promise<string> {
-  const body = await fetchText(buildLegacyLatestReleaseUrl(majorVersion));
+  const body = await fetchText(buildLegacyLatestReleaseUrl(versionPrefix));
   return body.trim();
 }

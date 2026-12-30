@@ -39242,7 +39242,7 @@ function error(message, properties = {}) {
  * @param properties optional properties to add to the annotation.
  */
 function warning(message, properties = {}) {
-    core_issueCommand('warning', core_toCommandProperties(properties), message instanceof Error ? message.toString() : message);
+    issueCommand('warning', toCommandProperties(properties), message instanceof Error ? message.toString() : message);
 }
 /**
  * Adds a notice issue
@@ -39431,8 +39431,12 @@ function convertArchForModernAPI(arch) {
 // ---------------------------------------------------------------------------
 // URL construction (Legacy API)
 // ---------------------------------------------------------------------------
-function buildLegacyLatestReleaseUrl(majorVersion) {
-    return `https://chromedriver.storage.googleapis.com/LATEST_RELEASE_${majorVersion}`;
+/**
+ * @param versionPrefix A major version (`114`) or a `major.minor.build` prefix
+ *   (`114.0.5735`). The API publishes a LATEST_RELEASE file for both.
+ */
+function buildLegacyLatestReleaseUrl(versionPrefix) {
+    return `https://chromedriver.storage.googleapis.com/LATEST_RELEASE_${versionPrefix}`;
 }
 function buildLegacyDownloadUrl(version, arch) {
     return `https://chromedriver.storage.googleapis.com/${version}/chromedriver_${arch}.zip`;
@@ -40294,6 +40298,9 @@ function _unique(values) {
 //# sourceMappingURL=tool-cache.js.map
 ;// ./lib/installer/download.js
 
+/** The requested archive does not exist (HTTP 404). */
+class ArchiveNotFoundError extends Error {
+}
 /**
  * Downloads a ChromeDriver zip from the given URL and extracts it.
  *
@@ -40313,9 +40320,11 @@ function _unique(values) {
  * and modern Windows (single-nested `chromedriver-win32/`).
  *
  * @param url The URL of the ChromeDriver zip archive.
+ * @param options.throwOnNotFound Throw an `ArchiveNotFoundError` on the first
+ *   404 instead of retrying, for callers that have a fallback.
  * @returns The absolute path of the directory the archive was extracted into.
  */
-async function downloadAndExtractZip(url) {
+async function downloadAndExtractZip(url, options = {}) {
     const maxRetries = 10;
     // Linear backoff base (ms), consistent with installer/http.ts.
     const retryBaseMs = 500;
@@ -40327,6 +40336,11 @@ async function downloadAndExtractZip(url) {
             return extractedDir;
         }
         catch (error) {
+            if (options.throwOnNotFound &&
+                error instanceof HTTPError &&
+                error.httpStatusCode === 404) {
+                throw new ArchiveNotFoundError(`${url} was not found`);
+            }
             lastError = error;
             // Back off between attempts to avoid hammering the server and to give
             // transient failures time to clear (mirrors curl --retry behavior).
@@ -40366,6 +40380,15 @@ const client = new typed_rest_client_HttpClient.HttpClient(USER_AGENT, [], {
     allowRedirects: true,
     allowRedirectDowngrade: true,
 });
+/** A non-2xx response, as opposed to a network-level failure. */
+class HttpStatusError extends Error {
+    statusCode;
+    constructor(url, statusCode) {
+        super(`Request to ${url} failed with status code ${statusCode}`);
+        this.name = "HttpStatusError";
+        this.statusCode = statusCode;
+    }
+}
 function isRetryableStatusCode(statusCode) {
     // curl --retry retries on transient errors: 408, 429, and 5xx.
     return (statusCode === 408 ||
@@ -40393,7 +40416,7 @@ async function getWithRetry(url) {
             }
             // Drain the body so the socket can be reused / released.
             await response.readBody();
-            const error = new Error(`Request to ${url} failed with status code ${statusCode}`);
+            const error = new HttpStatusError(url, statusCode);
             if (isRetryableStatusCode(statusCode) && attempt < MAX_RETRIES) {
                 // Retryable status: record it and fall through to the backoff below.
                 lastError = error;
@@ -40539,13 +40562,79 @@ async function resolveModernDownload(version, arch) {
     return { version: resolvedVersion, url };
 }
 /**
- * Resolve the latest legacy (<115) ChromeDriver release for a major version.
+ * Resolve the latest legacy (<115) ChromeDriver release for a major version or
+ * a `major.minor.build` prefix.
  *
  * Mirrors `curl .../LATEST_RELEASE_$major` and returns the trimmed version.
  */
-async function resolveLegacyVersion(majorVersion) {
-    const body = await fetchText(buildLegacyLatestReleaseUrl(majorVersion));
+async function resolveLegacyVersion(versionPrefix) {
+    const body = await fetchText(buildLegacyLatestReleaseUrl(versionPrefix));
     return body.trim();
+}
+
+;// ./lib/installer/legacy.js
+/**
+ * Download of a legacy (<115) ChromeDriver version, shared by the Unix and
+ * Windows installers.
+ */
+
+
+
+
+
+/**
+ * Latest release of the same `major.minor.build`, or of the same major when
+ * that build was never released. Only a 404 moves on to the major version.
+ */
+async function resolveFallbackVersion(version) {
+    const parts = version.split(".");
+    if (parts.length >= 3) {
+        try {
+            return await resolveLegacyVersion(parts.slice(0, 3).join("."));
+        }
+        catch (error) {
+            if (!(error instanceof HttpStatusError && error.statusCode === 404)) {
+                throw error;
+            }
+        }
+    }
+    return resolveLegacyVersion(parseMajorVersion(version));
+}
+/**
+ * Download and extract a legacy version.
+ *
+ * When the archive does not exist (a partial version such as "114", or a patch
+ * that was never released for ChromeDriver, e.g. a Chrome version), the latest
+ * matching release is used instead. The version is simply tried first rather
+ * than judged by its number of parts, because early releases have two-part
+ * versions (e.g. "2.46").
+ *
+ * @returns The directory the archive was extracted into.
+ */
+async function downloadLegacyVersion(version, arch) {
+    const url = buildLegacyDownloadUrl(version, arch);
+    info(`Installing ChromeDriver ${version} for ${arch}`);
+    info(`Downloading ${url}...`);
+    try {
+        return await downloadAndExtractZip(url, { throwOnNotFound: true });
+    }
+    catch (error) {
+        if (!(error instanceof ArchiveNotFoundError)) {
+            throw error;
+        }
+    }
+    const fallback = await resolveFallbackVersion(version);
+    const message = `ChromeDriver ${version} was not found for ${arch}. Using ${fallback} instead.`;
+    if (version.split(".").length >= 4) {
+        // A full version was asked for, so the substitution may be unexpected.
+        warning(message);
+    }
+    else {
+        info(message);
+    }
+    const fallbackUrl = buildLegacyDownloadUrl(fallback, arch);
+    info(`Downloading ${fallbackUrl}...`);
+    return downloadAndExtractZip(fallbackUrl);
 }
 
 ;// ./lib/installer/unix.js
@@ -40571,6 +40660,7 @@ async function resolveLegacyVersion(majorVersion) {
  * reused here rather than reimplemented. HTTP, download/extract and version
  * resolution live in the sibling installer modules.
  */
+
 
 
 
@@ -40773,18 +40863,15 @@ async function installOnUnix(opts) {
     // Legacy (<115)
     // -------------------------------------------------------------------------
     if (isLegacyVersion(majorVersion)) {
+        // `if [[ "${ARCH}" == "mac-arm64" ]]; then ARCH="mac64"; fi`
+        const legacyArch = convertArchForLegacyAPI(arch);
         // `if [[ -z "${VERSION}" ]]; then VERSION=$(curl .../LATEST_RELEASE_$major); fi`
         if (!version) {
             version = await resolveLegacyVersion(majorVersion);
             info(`VERSION=${version}`);
         }
-        // `if [[ "${ARCH}" == "mac-arm64" ]]; then ARCH="mac64"; fi`
-        const legacyArch = convertArchForLegacyAPI(arch);
-        info(`Installing ChromeDriver ${version} for ${legacyArch}`);
-        const url = buildLegacyDownloadUrl(version, legacyArch);
-        info(`Downloading ${url}...`);
         // Download + unzip. Legacy zip has the `chromedriver` binary at the root.
-        const extractedDir = await downloadAndExtractZip(url);
+        const extractedDir = await downloadLegacyVersion(version, legacyArch);
         const source = __WEBPACK_EXTERNAL_MODULE_path_join__(extractedDir, "chromedriver");
         // `${sudo} mv chromedriver /usr/local/bin/chromedriver`
         await sudoMove(sudo, source, installPath);
@@ -40836,12 +40923,15 @@ async function installOnUnix(opts) {
  * setup-chromedriver.ps1 reference script:
  *
  *   1. Resolve the Chrome app path (default if not provided).
- *   2. Detect the full Chrome version via the PE FileVersion.
+ *   2. Unless a version was requested, detect the full Chrome version via the PE
+ *      FileVersion. (The ps1 always did this, which printed a misleading error
+ *      when a version was given but Chrome was not installed.)
  *   3. Determine the major version (from the requested version, or the detected
  *      full version).
- *   4. Legacy (<115): resolve LATEST_RELEASE_$major, download
- *      `chromedriver_win32.zip`, extract it (binary at the zip root) and move
- *      `chromedriver.exe` to `C:\SeleniumWebDrivers\ChromeDriver`.
+ *   4. Legacy (<115): resolve the requested version, or LATEST_RELEASE_$major
+ *      when none was requested, download `chromedriver_win32.zip`, extract it
+ *      (binary at the zip root) and move `chromedriver.exe` to
+ *      `C:\SeleniumWebDrivers\ChromeDriver`.
  *   5. Modern (>=115): resolve the Chrome-for-Testing download (with version3
  *      fallback) for the native `win64` build, download and extract it
  *      (single-nested `chromedriver-win64/chromedriver.exe`) and move
@@ -40858,25 +40948,28 @@ async function installOnUnix(opts) {
 
 
 
+
 async function installOnWindows(opts) {
     // Step 1: resolve the Chrome app path.
     const chromeapp = opts.chromeapp || getDefaultChromePath("win32");
-    // Step 2: detect the full Chrome version (PE FileVersion via powershell).
-    const fullVersion = await detectFullChromeVersion("win32", chromeapp);
-    info(`Chrome version: ${fullVersion}`);
-    // Step 3: determine the major version. If a version was requested, use its
-    // major; otherwise use the detected full version's major.
-    const majorVersion = parseMajorVersion(opts.version || fullVersion);
+    // Step 2: without a requested version, detect the full Chrome version (PE
+    // FileVersion via powershell). Chrome is not needed when one was requested.
+    let requestedVersion = opts.version;
+    if (!requestedVersion) {
+        requestedVersion = await detectFullChromeVersion("win32", chromeapp);
+        info(`Chrome version: ${requestedVersion}`);
+    }
+    // Step 3: determine the major version.
+    const majorVersion = parseMajorVersion(requestedVersion);
     // Install destination (C:\SeleniumWebDrivers\ChromeDriver).
     const installPath = getInstallPath("win32");
     await mkdirP(installPath);
     // Step 4: legacy (<115).
     if (isLegacyVersion(majorVersion)) {
-        const version = await resolveLegacyVersion(majorVersion);
-        const url = buildLegacyDownloadUrl(version, "win32");
-        info(`Installing ChromeDriver ${version} for win32`);
-        info(`Downloading ${url}...`);
-        const extractedDir = await downloadAndExtractZip(url);
+        // A detected Chrome version is not a ChromeDriver version, so it is only
+        // used to pick the latest release of that major.
+        const version = opts.version || (await resolveLegacyVersion(majorVersion));
+        const extractedDir = await downloadLegacyVersion(version, "win32");
         // Legacy zip: chromedriver.exe is at the root of the archive.
         const binary = __WEBPACK_EXTERNAL_MODULE_path_join__(extractedDir, "chromedriver.exe");
         // Use cp, not mv: tool-cache extracts to the temp drive (D:) while the
@@ -40889,8 +40982,6 @@ async function installOnWindows(opts) {
         return;
     }
     // Step 5: modern (>=115).
-    // If no version was requested, use the detected full version.
-    const requestedVersion = opts.version || fullVersion;
     // Chrome for Testing publishes a native x64 `win64` build for every modern
     // version, so we prefer it over the 32-bit `win32` build that the original
     // ps1 hard-coded. (Legacy <115 ChromeDriver only shipped win32, which is why

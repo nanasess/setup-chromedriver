@@ -6,7 +6,8 @@
  * (`@actions/io`). No network access or filesystem mutation occurs.
  *
  * These tests assert the Windows installer behavior:
- *   - the Chrome FileVersion is detected (via version.ts),
+ *   - the Chrome FileVersion is detected (via version.ts) only when no version
+ *     was requested,
  *   - legacy (<115) vs modern (>=115) branching,
  *   - the modern download uses the native `win64` build and the zip is
  *     single-nested (`chromedriver-win64/chromedriver.exe`), while the legacy
@@ -26,6 +27,9 @@ jest.unstable_mockModule("@actions/io", () => ({
 jest.unstable_mockModule("../src/installer/download.js", () => ({
   downloadAndExtractZip: jest.fn(),
 }));
+jest.unstable_mockModule("../src/installer/legacy.js", () => ({
+  downloadLegacyVersion: jest.fn(),
+}));
 jest.unstable_mockModule("../src/installer/version.js", () => ({
   detectFullChromeVersion: jest.fn(),
   resolveLegacyVersion: jest.fn(),
@@ -35,11 +39,15 @@ jest.unstable_mockModule("../src/installer/version.js", () => ({
 const io = await import("@actions/io");
 const { installOnWindows } = await import("../src/installer/windows.js");
 const downloadMod = await import("../src/installer/download.js");
+const legacyMod = await import("../src/installer/legacy.js");
 const versionMod = await import("../src/installer/version.js");
 
 const mockedIo = jest.mocked(io);
 const mockedDownloadAndExtractZip = jest.mocked(
   downloadMod.downloadAndExtractZip,
+);
+const mockedDownloadLegacyVersion = jest.mocked(
+  legacyMod.downloadLegacyVersion,
 );
 const mockedDetectFullChromeVersion = jest.mocked(
   versionMod.detectFullChromeVersion,
@@ -58,6 +66,7 @@ beforeEach(() => {
   mockedIo.mkdirP.mockResolvedValue(undefined as never);
   mockedIo.cp.mockResolvedValue(undefined as never);
   mockedDownloadAndExtractZip.mockResolvedValue("C:\\extracted");
+  mockedDownloadLegacyVersion.mockResolvedValue("C:\\extracted");
 });
 
 describe("installOnWindows (modern, >=115)", () => {
@@ -113,6 +122,15 @@ describe("installOnWindows (modern, >=115)", () => {
     );
   });
 
+  it("does not need Chrome when a version is requested", async () => {
+    mockedDetectFullChromeVersion.mockRejectedValue(new Error("no Chrome"));
+
+    await installOnWindows({ version: "121.0.6167.85", chromeapp: "" });
+
+    expect(mockedDetectFullChromeVersion).not.toHaveBeenCalled();
+    expect(mockedIo.cp).toHaveBeenCalledTimes(1);
+  });
+
   it("copies the single-nested chromedriver-win64/chromedriver.exe to the install path", async () => {
     await installOnWindows({ version: "", chromeapp: "" });
 
@@ -140,11 +158,12 @@ describe("installOnWindows (legacy, <115)", () => {
     expect(mockedResolveModernDownload).not.toHaveBeenCalled();
   });
 
-  it("downloads the legacy chromedriver_win32.zip from chromedriver.storage.googleapis.com", async () => {
+  it("downloads the win32 build of the resolved version", async () => {
     await installOnWindows({ version: "", chromeapp: "" });
 
-    expect(mockedDownloadAndExtractZip).toHaveBeenCalledWith(
-      "https://chromedriver.storage.googleapis.com/114.0.5735.90/chromedriver_win32.zip",
+    expect(mockedDownloadLegacyVersion).toHaveBeenCalledWith(
+      "114.0.5735.90",
+      "win32",
     );
   });
 
@@ -158,12 +177,15 @@ describe("installOnWindows (legacy, <115)", () => {
     );
   });
 
-  it("uses the requested version's major to select the legacy branch", async () => {
-    // Detected Chrome is modern, but a legacy version is explicitly requested.
-    mockedDetectFullChromeVersion.mockResolvedValue("120.0.6099.109");
-    await installOnWindows({ version: "100.0.4896.60", chromeapp: "" });
+  it("honors the requested legacy version without detecting Chrome", async () => {
+    await installOnWindows({ version: "100.0.4896.20", chromeapp: "" });
 
-    expect(mockedResolveLegacyVersion).toHaveBeenCalledWith(100);
+    expect(mockedDetectFullChromeVersion).not.toHaveBeenCalled();
+    expect(mockedDownloadLegacyVersion).toHaveBeenCalledWith(
+      "100.0.4896.20",
+      "win32",
+    );
+    expect(mockedResolveLegacyVersion).not.toHaveBeenCalled();
     expect(mockedResolveModernDownload).not.toHaveBeenCalled();
   });
 });

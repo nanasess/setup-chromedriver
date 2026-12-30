@@ -47,22 +47,32 @@ jobs:
           # Linux arm runners are intentionally absent: the legacy API has no
           # linux-arm64 build (see version-resolution-test.yml).
           - windows-11-arm
+        # Chrome 114 is the last < 115 release; the action resolves this through
+        # the legacy chromedriver.storage.googleapis.com API.
+        case:
+          - version: "114.0.5735.90"
+            expect: "114.0.5735.90"
+        # Version handling must be the same on every platform (#574). One runner
+        # per platform is enough for these.
+        include:
+          # an exact version that is not the latest 114 must be honored
+          - { os: windows-latest, case: { version: "114.0.5735.16", expect: "114.0.5735.16" } }
+          - { os: ubuntu-latest, case: { version: "114.0.5735.16", expect: "114.0.5735.16" } }
+          - { os: macos-latest, case: { version: "114.0.5735.16", expect: "114.0.5735.16" } }
+          # major only -> latest 114
+          - { os: windows-latest, case: { version: "114", expect: "114.0.5735.90" } }
+          - { os: ubuntu-latest, case: { version: "114", expect: "114.0.5735.90" } }
+          - { os: macos-latest, case: { version: "114", expect: "114.0.5735.90" } }
+          # nonexistent patch -> latest 114.0.5735.*
+          - { os: windows-latest, case: { version: "114.0.5735.999", expect: "114.0.5735.90" } }
+          - { os: ubuntu-latest, case: { version: "114.0.5735.999", expect: "114.0.5735.90" } }
+          - { os: macos-latest, case: { version: "114.0.5735.999", expect: "114.0.5735.90" } }
     env:
-      # Chrome 114 is the last < 115 release; the action resolves this through
-      # the legacy chromedriver.storage.googleapis.com API.
-      LEGACY_VERSION: "114.0.5735.90"
+      EXPECT: ${{ matrix.case.expect }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-
-      # Windows: the action reads the installed Chrome's FileVersion up front,
-      # so chromeapp must point at the pre-installed Chrome even though the
-      # version is pinned. (Left empty on Linux/macOS, where the action falls
-      # back to its platform default.)
-      - if: runner.os == 'Windows'
-        shell: pwsh
-        run: echo "CHROMEAPP=C:\Program Files\Google\Chrome\Application\chrome.exe" | Out-File -FilePath $Env:GITHUB_ENV -Encoding utf-8 -Append
 
       # macOS (Apple Silicon): the legacy API has no mac-arm64 build, so the
       # action installs the x64 (mac64) chromedriver. Rosetta 2 is required to
@@ -72,8 +82,7 @@ jobs:
 
       - uses: ./
         with:
-          chromedriver-version: ${{ env.LEGACY_VERSION }}
-          chromeapp: ${{ env.CHROMEAPP }}
+          chromedriver-version: ${{ matrix.case.version }}
 
       # Install-only smoke: confirm the legacy binary is installed and reports
       # the expected version. No browser is launched (see the header comment).
@@ -81,13 +90,13 @@ jobs:
         shell: bash
         run: |
           chromedriver --version
-          chromedriver --version | grep -F "$LEGACY_VERSION"
+          chromedriver --version | grep -F "$EXPECT"
       - if: runner.os == 'Windows'
         shell: pwsh
         run: |
           $out = chromedriver --version
           Write-Output $out
-          if ($out -notmatch [regex]::Escape($Env:LEGACY_VERSION)) {
-            Write-Error "Expected $Env:LEGACY_VERSION, got: $out"
+          if ($out -notmatch [regex]::Escape($Env:EXPECT)) {
+            Write-Error "Expected $Env:EXPECT, got: $out"
             exit 1
           }

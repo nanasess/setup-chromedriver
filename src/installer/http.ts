@@ -27,6 +27,17 @@ const client = new httpm.HttpClient(USER_AGENT, [], {
   allowRedirectDowngrade: true,
 });
 
+/** A non-2xx response, as opposed to a network-level failure. */
+export class HttpStatusError extends Error {
+  readonly statusCode: number;
+
+  constructor(url: string, statusCode: number) {
+    super(`Request to ${url} failed with status code ${statusCode}`);
+    this.name = "HttpStatusError";
+    this.statusCode = statusCode;
+  }
+}
+
 function isRetryableStatusCode(statusCode: number): boolean {
   // curl --retry retries on transient errors: 408, 429, and 5xx.
   return (
@@ -63,9 +74,7 @@ async function getWithRetry(url: string): Promise<string> {
       // Drain the body so the socket can be reused / released.
       await response.readBody();
 
-      const error = new Error(
-        `Request to ${url} failed with status code ${statusCode}`,
-      );
+      const error = new HttpStatusError(url, statusCode);
 
       if (isRetryableStatusCode(statusCode) && attempt < MAX_RETRIES) {
         // Retryable status: record it and fall through to the backoff below.

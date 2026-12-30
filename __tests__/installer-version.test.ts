@@ -259,6 +259,16 @@ describe("resolveLegacyVersion", () => {
     );
   });
 
+  it("accepts a major.minor.build prefix", async () => {
+    mockedFetchText.mockResolvedValue("114.0.5735.90");
+
+    await resolveLegacyVersion("114.0.5735");
+
+    expect(mockedFetchText).toHaveBeenCalledWith(
+      "https://chromedriver.storage.googleapis.com/LATEST_RELEASE_114.0.5735",
+    );
+  });
+
   it("trims surrounding whitespace from the response", async () => {
     mockedFetchText.mockResolvedValue("  100.0.4896.60  ");
 

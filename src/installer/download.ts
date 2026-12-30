@@ -1,5 +1,8 @@
 import * as tc from "@actions/tool-cache";
 
+/** The requested archive does not exist (HTTP 404). */
+export class ArchiveNotFoundError extends Error {}
+
 /**
  * Downloads a ChromeDriver zip from the given URL and extracts it.
  *
@@ -19,9 +22,14 @@ import * as tc from "@actions/tool-cache";
  * and modern Windows (single-nested `chromedriver-win32/`).
  *
  * @param url The URL of the ChromeDriver zip archive.
+ * @param options.throwOnNotFound Throw an `ArchiveNotFoundError` on the first
+ *   404 instead of retrying, for callers that have a fallback.
  * @returns The absolute path of the directory the archive was extracted into.
  */
-export async function downloadAndExtractZip(url: string): Promise<string> {
+export async function downloadAndExtractZip(
+  url: string,
+  options: { throwOnNotFound?: boolean } = {},
+): Promise<string> {
   const maxRetries = 10;
   // Linear backoff base (ms), consistent with installer/http.ts.
   const retryBaseMs = 500;
@@ -32,6 +40,13 @@ export async function downloadAndExtractZip(url: string): Promise<string> {
       const extractedDir = await tc.extractZip(zipPath);
       return extractedDir;
     } catch (error) {
+      if (
+        options.throwOnNotFound &&
+        error instanceof tc.HTTPError &&
+        error.httpStatusCode === 404
+      ) {
+        throw new ArchiveNotFoundError(`${url} was not found`);
+      }
       lastError = error;
       // Back off between attempts to avoid hammering the server and to give
       // transient failures time to clear (mirrors curl --retry behavior).
