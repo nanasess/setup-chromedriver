@@ -62,6 +62,20 @@ jobs:
       - run: pnpm build
       - run: pnpm package
       - run: pnpm test
+      # Users run the committed dist/index.js, but every suite below rebuilds it
+      # first, so a stale or hand-edited bundle would go unnoticed.
+      # Dependabot's own commits are exempt: dependabot-dist.yml regenerates the
+      # bundle in a follow-up commit, which is checked.
+      - name: Check that lib/ and dist/ are up to date
+        if: ${{ github.actor != 'dependabot[bot]' }}
+        run: |
+          # `git status` rather than `git diff`, to also catch uncommitted new files.
+          if [[ -n "$(git status --porcelain -- lib dist)" ]]; then
+            git status --short -- lib dist
+            git --no-pager diff --stat -- lib dist
+            echo "::error::lib/ or dist/ does not match src/. Run 'pnpm build && pnpm package' and commit the result."
+            exit 1
+          fi
 
   # Heavy E2E / install suites. They only start once the cheap gate above is
   # green, but run in parallel with each other.
