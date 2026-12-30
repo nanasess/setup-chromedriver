@@ -197,6 +197,26 @@ jobs:
       - run: chromedriver --version
 ```
 
+### Verify the Build
+
+The action runs the bundled code in `dist/`. Since `v4.0.0` these files come with
+a [build provenance attestation](https://docs.github.com/en/actions/concepts/security/artifact-attestations),
+which shows that they were built from this repository's `main` branch on GitHub
+Actions. To verify the version you use, set `REF` to its tag or commit SHA:
+
+```bash
+REF=v4.0.0
+git clone https://github.com/nanasess/setup-chromedriver
+cd setup-chromedriver
+git checkout "$REF"
+for file in dist/*; do
+  gh attestation verify "$file" \
+    --repo nanasess/setup-chromedriver \
+    --signer-workflow nanasess/setup-chromedriver/.github/workflows/attest-dist.yml \
+    --source-ref refs/heads/main || echo "NOT VERIFIED: $file"
+done
+```
+
 ## 🖥️ Platform Support
 
 | Platform          | Versions                                                                 |

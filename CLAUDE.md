@@ -105,7 +105,9 @@ Release order:
    their latest releases (see the README policy below). Version strings must be
    updated **before** tagging
    so that the README in the tagged commit matches the release.
-3. Tag that commit and publish the release (`vX.Y.Z`). Move the floating major
+3. Wait for the "Attest dist" workflow (`attest-dist.yml`) to succeed on that
+   commit, and check it with the command in the README ("Verify the Build").
+4. Tag that commit and publish the release (`vX.Y.Z`). Move the floating major
    tag (`v3`) with `git tag -f` / `git push -f`; it is a plain tag without a
    release, so it is not locked by immutability.
 
