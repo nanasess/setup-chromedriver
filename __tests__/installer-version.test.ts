@@ -9,7 +9,16 @@ jest.unstable_mockModule("@actions/core", () => ({
 jest.unstable_mockModule("@actions/exec", () => ({
   exec: jest.fn(),
 }));
+class HttpStatusError extends Error {
+  readonly statusCode: number;
+
+  constructor(url: string, statusCode: number) {
+    super(`Request to ${url} failed with status code ${statusCode}`);
+    this.statusCode = statusCode;
+  }
+}
 jest.unstable_mockModule("../src/installer/http.js", () => ({
+  HttpStatusError,
   fetchJson: jest.fn(),
   fetchText: jest.fn(),
   isNotFound: jest.fn(),
@@ -295,7 +304,7 @@ describe("resolveLegacyDownload", () => {
     mockedFetchText.mockImplementation(async (url) => {
       const body = files[url.slice(BASE.length + 1)];
       if (body === undefined) {
-        throw new Error(`Request to ${url} failed with status code 404`);
+        throw new HttpStatusError(url, 404);
       }
       return body;
     });
@@ -350,6 +359,18 @@ describe("resolveLegacyDownload", () => {
       expect(core.warning).toHaveBeenCalledWith(
         expect.stringContaining(version),
       );
+    },
+  );
+
+  it.each([new HttpStatusError("url", 503), new Error("ECONNRESET")])(
+    "does not switch to the major release on %s",
+    async (error) => {
+      mockedFetchText.mockRejectedValue(error);
+
+      await expect(
+        resolveLegacyDownload("114.0.5735.999", "win32"),
+      ).rejects.toBe(error);
+      expect(mockedFetchText).toHaveBeenCalledTimes(1);
     },
   );
 

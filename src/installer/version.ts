@@ -29,7 +29,7 @@ import {
   findFallbackVersion,
   parseMajorVersion,
 } from "../chromedriver-helper.js";
-import { fetchJson, fetchText, isNotFound } from "./http.js";
+import { fetchJson, fetchText, HttpStatusError, isNotFound } from "./http.js";
 
 // Chrome-for-Testing known-good-versions endpoint (modern, >=115).
 const JSON_URL =
@@ -161,7 +161,7 @@ export async function resolveLegacyVersion(
  *
  * Existence is probed rather than inferred from the number of version parts,
  * because early releases have two-part versions (e.g. "2.46"). Only a definite
- * 404 triggers the fallback; see `isNotFound`.
+ * 404 triggers a fallback, never a network error or a 5xx.
  */
 export async function resolveLegacyDownload(
   version: string,
@@ -174,13 +174,17 @@ export async function resolveLegacyDownload(
 
   const majorVersion = parseMajorVersion(version);
   const parts = version.split(".");
-  const build = parts.slice(0, 3).join(".");
-  const hasBuildRelease =
-    parts.length >= 3 &&
-    !(await isNotFound(buildLegacyLatestReleaseUrl(build)));
-  const resolved = await resolveLegacyVersion(
-    hasBuildRelease ? build : majorVersion,
-  );
+  let resolved: string | undefined;
+  if (parts.length >= 3) {
+    try {
+      resolved = await resolveLegacyVersion(parts.slice(0, 3).join("."));
+    } catch (error) {
+      if (!(error instanceof HttpStatusError && error.statusCode === 404)) {
+        throw error;
+      }
+    }
+  }
+  resolved ??= await resolveLegacyVersion(majorVersion);
 
   const message = `ChromeDriver ${version} was not found for ${arch}. Using ${resolved} instead.`;
   if (parts.length >= 4) {

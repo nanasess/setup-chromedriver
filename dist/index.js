@@ -40370,6 +40370,15 @@ const client = new typed_rest_client_HttpClient.HttpClient(USER_AGENT, [], {
     allowRedirects: true,
     allowRedirectDowngrade: true,
 });
+/** A non-2xx response, as opposed to a network-level failure. */
+class HttpStatusError extends Error {
+    statusCode;
+    constructor(url, statusCode) {
+        super(`Request to ${url} failed with status code ${statusCode}`);
+        this.name = "HttpStatusError";
+        this.statusCode = statusCode;
+    }
+}
 function isRetryableStatusCode(statusCode) {
     // curl --retry retries on transient errors: 408, 429, and 5xx.
     return (statusCode === 408 ||
@@ -40406,7 +40415,7 @@ async function getWithRetry(url) {
             }
             // Drain the body so the socket can be reused / released.
             await response.readBody();
-            const error = new Error(`Request to ${url} failed with status code ${statusCode}`);
+            const error = new HttpStatusError(url, statusCode);
             if (isRetryableStatusCode(statusCode) && attempt < MAX_RETRIES) {
                 // Retryable status: record it and fall through to the backoff below.
                 lastError = error;
@@ -40601,7 +40610,7 @@ async function resolveLegacyVersion(versionPrefix) {
  *
  * Existence is probed rather than inferred from the number of version parts,
  * because early releases have two-part versions (e.g. "2.46"). Only a definite
- * 404 triggers the fallback; see `isNotFound`.
+ * 404 triggers a fallback, never a network error or a 5xx.
  */
 async function resolveLegacyDownload(version, arch) {
     const url = buildLegacyDownloadUrl(version, arch);
@@ -40610,10 +40619,18 @@ async function resolveLegacyDownload(version, arch) {
     }
     const majorVersion = parseMajorVersion(version);
     const parts = version.split(".");
-    const build = parts.slice(0, 3).join(".");
-    const hasBuildRelease = parts.length >= 3 &&
-        !(await isNotFound(buildLegacyLatestReleaseUrl(build)));
-    const resolved = await resolveLegacyVersion(hasBuildRelease ? build : majorVersion);
+    let resolved;
+    if (parts.length >= 3) {
+        try {
+            resolved = await resolveLegacyVersion(parts.slice(0, 3).join("."));
+        }
+        catch (error) {
+            if (!(error instanceof HttpStatusError && error.statusCode === 404)) {
+                throw error;
+            }
+        }
+    }
+    resolved ??= await resolveLegacyVersion(majorVersion);
     const message = `ChromeDriver ${version} was not found for ${arch}. Using ${resolved} instead.`;
     if (parts.length >= 4) {
         // A full version was asked for, so the substitution may be unexpected.

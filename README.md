@@ -198,7 +198,7 @@ jobs:
 
 | Parameter | Description | Required | Default |
 |-----------|-------------|----------|---------|
-| `chromedriver-version` | The ChromeDriver version to install. If that exact version does not exist (including partial versions such as `131`), the latest matching release is used | No | Auto-detected |
+| `chromedriver-version` | The ChromeDriver version to install. A partial version such as `131` selects its latest release. If a full version does not exist, the latest release of the same `major.minor.build` is used (below 115, falling back to the same major) | No | Auto-detected |
 | `chromeapp` | Custom Chrome binary name (Linux/macOS only) | No | System default |
 
 ## 📚 Examples
