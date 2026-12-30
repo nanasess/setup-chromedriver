@@ -64,10 +64,15 @@ jobs:
       - run: pnpm test
       # Users run the committed dist/index.js, but every suite below rebuilds it
       # first, so a stale or hand-edited bundle would go unnoticed.
-      # Dependabot's own commits are exempt: dependabot-dist.yml regenerates the
-      # bundle in a follow-up commit, which is checked.
+      # Dependabot's own commits on its own PRs are exempt: dependabot-dist.yml
+      # regenerates the bundle in a follow-up commit, which is checked. The actor
+      # alone is not enough, since others can make Dependabot act on their PR.
+      # Pushes to main are always checked.
       - name: Check that lib/ and dist/ are up to date
-        if: ${{ github.actor != 'dependabot[bot]' }}
+        if: >-
+          ${{ !(github.actor == 'dependabot[bot]'
+          && github.event.pull_request.user.login == 'dependabot[bot]'
+          && github.event.pull_request.head.repo.full_name == github.repository) }}
         run: |
           # `git status` rather than `git diff`, to also catch uncommitted new files.
           if [[ -n "$(git status --porcelain -- lib dist)" ]]; then
