@@ -125,6 +125,12 @@ async function installLinuxDependencies(
     return;
   }
 
+  // Nothing to install when Chrome is available, however it was installed. Not
+  // touching apt then lets non-root containers without `sudo` work.
+  if (await commandExists(chromeApp)) {
+    return;
+  }
+
   // `if ! dpkg -s "${APP}" >/dev/null; then`
   // dpkg -s exits non-zero when the package is not installed.
   const dpkgStatus = await exec.exec("dpkg", ["-s", app], {
@@ -176,23 +182,19 @@ async function installLinuxDependencies(
   // Chrome is the only package installed. setup-chromedriver.sh also installed
   // `curl`, `jq`, `unzip` and `sudo`, but HTTP, JSON and (without `unzip`) the
   // extraction are handled by Node, and without `sudo` the commands are run
-  // directly. Not touching apt when Chrome is present also lets non-root
-  // containers without `sudo` work.
-  // `type -a "${CHROMEAPP}" > /dev/null 2>&1 || apps+=("${APP}")`
-  if (!(await commandExists(chromeApp))) {
-    core.info(`Installing ${app}...`);
-    // `export DEBIAN_FRONTEND=noninteractive`
-    const env = { ...process.env, DEBIAN_FRONTEND: "noninteractive" };
-    // `${sudo} apt-get update`
-    await runWithSudo(sudo, "apt-get", ["update"], { env });
-    // `${sudo} apt-get install -y --no-install-recommends "${apps[@]}"`
-    await runWithSudo(
-      sudo,
-      "apt-get",
-      ["install", "-y", "--no-install-recommends", app],
-      { env },
-    );
-  }
+  // directly.
+  core.info(`Installing ${app}...`);
+  // `export DEBIAN_FRONTEND=noninteractive`
+  const env = { ...process.env, DEBIAN_FRONTEND: "noninteractive" };
+  // `${sudo} apt-get update`
+  await runWithSudo(sudo, "apt-get", ["update"], { env });
+  // `${sudo} apt-get install -y --no-install-recommends "${apps[@]}"`
+  await runWithSudo(
+    sudo,
+    "apt-get",
+    ["install", "-y", "--no-install-recommends", app],
+    { env },
+  );
 }
 
 /**

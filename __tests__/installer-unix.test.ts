@@ -354,6 +354,29 @@ describe("installOnUnix - linux apt dependency installation", () => {
     expect(findMove().sudo).toBeNull();
   });
 
+  test("Chrome that was not installed with apt does not touch apt", async () => {
+    // e.g. installed by browser-actions/setup-chrome
+    setPresentCommands(["dpkg", "chrome"]);
+    execMock.mockImplementation(async (command: string) =>
+      command === "dpkg" ? 1 : 0,
+    );
+
+    await installOnUnix({
+      version: "131",
+      arch: "linux64",
+      chromeapp: "chrome",
+    });
+
+    expect(fetchTextMock).not.toHaveBeenCalled();
+    expect(
+      execCalls().some((c) =>
+        ["dpkg", "tee", "apt-get"].some(
+          (name) => c.command === name || c.args.includes(name),
+        ),
+      ),
+    ).toBe(false);
+  });
+
   test("installs only Chrome, without sudo, when everything is missing", async () => {
     setPresentCommands(["dpkg"]);
 
