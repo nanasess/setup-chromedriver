@@ -25,15 +25,29 @@ jest.unstable_mockModule("@actions/tool-cache", () => ({
   extractZip: jest.fn(),
 }));
 
+jest.unstable_mockModule("@actions/core", () => ({ debug: jest.fn() }));
+jest.unstable_mockModule("@actions/io", () => ({
+  which: jest.fn(),
+  mkdirP: jest.fn(),
+}));
+jest.unstable_mockModule("../src/installer/zip.js", () => ({
+  extractZipWithNode: jest.fn(),
+}));
+
 const tc = await import("@actions/tool-cache");
+const io = await import("@actions/io");
+const { extractZipWithNode } = await import("../src/installer/zip.js");
 const { ArchiveNotFoundError, downloadAndExtractZip } =
   await import("../src/installer/download.js");
 
 const mockedTc = jest.mocked(tc);
+const mockedWhich = jest.mocked(io.which);
+const mockedExtractZipWithNode = jest.mocked(extractZipWithNode);
 
 describe("downloadAndExtractZip", () => {
   beforeEach(() => {
     jest.clearAllMocks();
+    mockedWhich.mockResolvedValue("/usr/bin/unzip");
   });
 
   afterEach(() => {
@@ -112,6 +126,43 @@ describe("downloadAndExtractZip", () => {
 
     expect(mockedTc.downloadTool).toHaveBeenCalledTimes(10);
     expect(mockedTc.extractZip).not.toHaveBeenCalled();
+  });
+
+  describe("without unzip", () => {
+    const platform = process.platform;
+    const setPlatform = (value: string) =>
+      Object.defineProperty(process, "platform", { value });
+
+    beforeEach(() => {
+      mockedWhich.mockResolvedValue("");
+      mockedTc.downloadTool.mockResolvedValue("/tmp/download/chromedriver.zip");
+      mockedTc.extractZip.mockResolvedValue("/tmp/extracted");
+    });
+    afterEach(() => {
+      setPlatform(platform);
+    });
+
+    it.each(["linux", "darwin"])("extracts with Node on %s", async (value) => {
+      setPlatform(value);
+
+      const dir = await downloadAndExtractZip("https://example.com/a.zip");
+
+      expect(mockedTc.extractZip).not.toHaveBeenCalled();
+      expect(io.mkdirP).toHaveBeenCalledWith(dir);
+      expect(mockedExtractZipWithNode).toHaveBeenCalledWith(
+        "/tmp/download/chromedriver.zip",
+        dir,
+      );
+    });
+
+    it("keeps using tool-cache on Windows", async () => {
+      setPlatform("win32");
+
+      await expect(
+        downloadAndExtractZip("https://example.com/a.zip"),
+      ).resolves.toBe("/tmp/extracted");
+      expect(mockedExtractZipWithNode).not.toHaveBeenCalled();
+    });
   });
 
   describe("throwOnNotFound", () => {

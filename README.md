@@ -159,10 +159,13 @@ You only need to install a few base packages that minimal images do not ship:
 
 1. **Install the prerequisites _before_ `actions/checkout`** (checkout itself
    needs `git`, which slim images do not ship):
-   `git sudo ca-certificates unzip`
-   - `git` for `actions/checkout`, `unzip` to extract ChromeDriver,
-     `ca-certificates` for the HTTPS Chrome apt repository, and `sudo` only when
-     the container does not run as root.
+   `git ca-certificates`
+   - `git` for `actions/checkout`, and `ca-certificates` for the HTTPS Chrome
+     apt repository.
+   - `sudo` is only needed when the container does not run as root and Chrome is
+     not installed yet, or `/usr/local/bin` is not writable.
+   - Since `v4.0.0` the action no longer installs `sudo` and `unzip` as a side
+     effect. If your own steps use them, install them here as well.
 2. **Pass `chromeapp: google-chrome-stable`** (the default on Linux) so the
    action's `dpkg -s <chromeapp>` check and version detection use the package
    name, not the `google-chrome` binary alias. The action installs
@@ -180,7 +183,7 @@ jobs:
         run: |
           apt-get update
           apt-get install -y --no-install-recommends \
-            git sudo ca-certificates unzip
+            git ca-certificates
 
       - uses: actions/checkout@v7.0.1 # check for the latest release
 

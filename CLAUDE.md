@@ -41,6 +41,7 @@ The installation logic is implemented natively in TypeScript (no shell-out to
 3. **Installer modules** (`src/installer/`):
    - `http.ts` - `fetchText` / `fetchJson` via typed-rest-client (curl-like retry/fail/redirect)
    - `download.ts` - `downloadAndExtractZip` via `@actions/tool-cache`
+   - `zip.ts` - Zip extraction in Node, used on Linux/macOS when `unzip` is missing
    - `version.ts` - Chrome version detection + Chrome-for-Testing JSON resolution with fallback
    - `channel.ts` - Release channel names (`stable` etc.) to a version number
    - `legacy.ts` - Legacy (<115) download shared by both platforms, with fallback when the requested version does not exist

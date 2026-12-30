@@ -6,7 +6,7 @@
  * subprocess execution occurs.
  *
  * The assertions verify the Unix installer behavior:
- *   - apt dependency list construction (sudo / chromeapp / unzip absence; curl
+ *   - apt installation of Chrome only (no sudo / unzip; curl
  *     and jq are intentionally not installed, unused by the native code)
  *   - dpkg-not-installed -> signed-by keyring + google.list tee + APP rewrite
  *   - legacy (<115) vs modern (>=115) zip path resolution
@@ -341,43 +341,55 @@ describe("installOnUnix - linux apt dependency installation", () => {
     ).toBe(false);
   });
 
-  test("apps[] includes sudo/unzip when absent, package installed", async () => {
-    // Only dpkg and chromeapp present; sudo/curl/jq/unzip all absent.
+  test("missing sudo and unzip do not trigger apt when Chrome is installed", async () => {
     setPresentCommands(["dpkg", "google-chrome-stable"]);
-    execMock.mockImplementation(async (command: string, args?: string[]) => {
-      if (command === "dpkg" && args && args[0] === "-s") {
-        return 0; // installed => no apt-key / tee, APP stays
-      }
-      return 0;
-    });
 
     await installOnUnix({ version: "131", arch: "linux64", chromeapp: "" });
 
-    const calls = execCalls();
-    // No apt-key since the package is installed.
     expect(
-      calls.some((c) => c.command === "apt-key" || c.args.includes("apt-key")),
+      execCalls().some(
+        (c) => c.command === "apt-get" || c.args.includes("apt-get"),
+      ),
     ).toBe(false);
+    expect(findMove().sudo).toBeNull();
+  });
 
-    const aptGetInstall = calls.find((c) => c.args.includes("install"));
-    expect(aptGetInstall).toBeDefined();
-    // sudo is absent => command is run directly ("apt-get"), and "sudo" is in apps[].
-    expect(aptGetInstall!.command).toBe("apt-get");
-    expect(aptGetInstall!.args).toEqual(
-      expect.arrayContaining([
-        "install",
-        "-y",
-        "--no-install-recommends",
-        "sudo",
-        "unzip",
-      ]),
+  test("Chrome that was not installed with apt does not touch apt", async () => {
+    // e.g. installed by browser-actions/setup-chrome
+    setPresentCommands(["dpkg", "chrome"]);
+    execMock.mockImplementation(async (command: string) =>
+      command === "dpkg" ? 1 : 0,
     );
-    // curl/jq are no longer installed by the native implementation, even when
-    // absent from PATH.
-    expect(aptGetInstall!.args).not.toContain("curl");
-    expect(aptGetInstall!.args).not.toContain("jq");
-    // chromeapp is present so it must NOT be added.
-    expect(aptGetInstall!.args).not.toContain("google-chrome-stable");
+
+    await installOnUnix({
+      version: "131",
+      arch: "linux64",
+      chromeapp: "chrome",
+    });
+
+    expect(fetchTextMock).not.toHaveBeenCalled();
+    expect(
+      execCalls().some((c) =>
+        ["dpkg", "tee", "apt-get"].some(
+          (name) => c.command === name || c.args.includes(name),
+        ),
+      ),
+    ).toBe(false);
+  });
+
+  test("installs only Chrome, without sudo, when everything is missing", async () => {
+    setPresentCommands(["dpkg"]);
+
+    await installOnUnix({ version: "131", arch: "linux64", chromeapp: "" });
+
+    const install = execCalls().find((c) => c.args.includes("install"));
+    expect(install!.command).toBe("apt-get");
+    expect(install!.args).toEqual([
+      "install",
+      "-y",
+      "--no-install-recommends",
+      "google-chrome-stable",
+    ]);
   });
 
   test("apps[] adds chromeapp(APP) when the chrome command is absent", async () => {
@@ -629,8 +641,6 @@ describe("installOnUnix - sudo handling in mv", () => {
   });
 
   test("mv runs without sudo when sudo is absent", async () => {
-    // sudo absent. Keep linux64 so apt block runs, but with sudo missing the
-    // apps[] gets 'sudo' added; that does not affect the final mv assertion.
     setPresentCommands(["dpkg", "curl", "jq", "unzip", "google-chrome-stable"]);
     execMock.mockResolvedValue(0);
     downloadAndExtractZip.mockResolvedValue("/tmp/modern");
