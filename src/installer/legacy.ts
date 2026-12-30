@@ -40,17 +40,21 @@ async function resolveFallbackVersion(version: string): Promise<string> {
  * than judged by its number of parts, because early releases have two-part
  * versions (e.g. "2.46").
  *
- * @returns The directory the archive was extracted into.
+ * @returns The version that was actually downloaded, and the directory the
+ *   archive was extracted into.
  */
 export async function downloadLegacyVersion(
   version: string,
   arch: string,
-): Promise<string> {
+): Promise<{ version: string; extractedDir: string }> {
   const url = buildLegacyDownloadUrl(version, arch);
   core.info(`Installing ChromeDriver ${version} for ${arch}`);
   core.info(`Downloading ${url}...`);
   try {
-    return await downloadAndExtractZip(url, { throwOnNotFound: true });
+    const extractedDir = await downloadAndExtractZip(url, {
+      throwOnNotFound: true,
+    });
+    return { version, extractedDir };
   } catch (error) {
     if (!(error instanceof ArchiveNotFoundError)) {
       throw error;
@@ -67,5 +71,6 @@ export async function downloadLegacyVersion(
   }
   const fallbackUrl = buildLegacyDownloadUrl(fallback, arch);
   core.info(`Downloading ${fallbackUrl}...`);
-  return downloadAndExtractZip(fallbackUrl);
+  const extractedDir = await downloadAndExtractZip(fallbackUrl);
+  return { version: fallback, extractedDir };
 }

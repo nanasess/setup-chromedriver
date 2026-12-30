@@ -85,10 +85,18 @@ jobs:
         with:
           persist-credentials: false
 
-      - uses: ./
+      - id: chromedriver
+        uses: ./
         with:
           chromedriver-version: ${{ matrix.case.version }}
           chromeapp: ${{ matrix.case.chromeapp }}
+
+      - name: Check the outputs
+        shell: bash
+        env:
+          OUTPUTS: ${{ toJSON(steps.chromedriver.outputs) }}
+          EXPECT_CHROME: empty
+        run: bash .github/scripts/check-outputs.sh
 
       - if: runner.os != 'Windows'
         shell: bash
@@ -146,6 +154,13 @@ jobs:
         with:
           chromedriver-version: ${{ matrix.case.version }}
 
+      - name: Check the outputs
+        if: matrix.case.expect_error != true
+        shell: bash
+        env:
+          OUTPUTS: ${{ toJSON(steps.install.outputs) }}
+          EXPECT_CHROME: empty
+        run: bash .github/scripts/check-outputs.sh
       - if: matrix.case.expect_error != true
         shell: bash
         run: |

@@ -11,6 +11,13 @@ inputs:
   chromeapp:
     description: "Custom chrome binary name (for Linux or MacOS)"
     required: false
+outputs:
+  chromedriver-version:
+    description: "The installed ChromeDriver version"
+  chromedriver-path:
+    description: "The absolute path of the installed ChromeDriver"
+  chrome-version:
+    description: "The detected Chrome version. Empty when chromedriver-version is specified"
 runs:
   using: "node24"
   main: "dist/index.js"

@@ -45,6 +45,7 @@ The installation logic is implemented natively in TypeScript (no shell-out to
    - `legacy.ts` - Legacy (<115) download shared by both platforms, with fallback when the requested version does not exist
    - `unix.ts` - Linux/macOS install (apt dependency setup via `@actions/exec`, legacy/modern split)
    - `windows.ts` - Windows install (FileVersion detection, legacy/modern split)
+   - `result.ts` - `InstallResult` returned by both installers and exposed as the action outputs
 
 ### Key Components
 

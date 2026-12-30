@@ -66,7 +66,10 @@ beforeEach(() => {
   mockedIo.mkdirP.mockResolvedValue(undefined as never);
   mockedIo.cp.mockResolvedValue(undefined as never);
   mockedDownloadAndExtractZip.mockResolvedValue("C:\\extracted");
-  mockedDownloadLegacyVersion.mockResolvedValue("C:\\extracted");
+  mockedDownloadLegacyVersion.mockResolvedValue({
+    version: "114.0.5735.90",
+    extractedDir: "C:\\extracted",
+  });
 });
 
 describe("installOnWindows (modern, >=115)", () => {
@@ -188,4 +191,32 @@ describe("installOnWindows (legacy, <115)", () => {
     expect(mockedResolveLegacyVersion).not.toHaveBeenCalled();
     expect(mockedResolveModernDownload).not.toHaveBeenCalled();
   });
+});
+
+describe("installOnWindows (result)", () => {
+  it.each([
+    // [requested, detected Chrome, installed, reported Chrome]
+    ["", "120.0.6099.109", "120.0.6099.109", "120.0.6099.109"],
+    ["120", "unused", "120.0.6099.109", ""],
+    ["", "114.0.5735.199", "114.0.5735.90", "114.0.5735.199"],
+    ["114", "unused", "114.0.5735.90", ""],
+  ])(
+    "requested '%s', Chrome %s => ChromeDriver %s, chromeVersion '%s'",
+    async (version, detected, chromedriverVersion, chromeVersion) => {
+      mockedDetectFullChromeVersion.mockResolvedValue(detected);
+      mockedResolveLegacyVersion.mockResolvedValue("114.0.5735.90");
+      mockedResolveModernDownload.mockResolvedValue({
+        version: "120.0.6099.109",
+        url: "https://example.com/chromedriver-win64.zip",
+      });
+
+      await expect(
+        installOnWindows({ version, chromeapp: "" }),
+      ).resolves.toEqual({
+        chromedriverVersion,
+        chromedriverPath: path.join(INSTALL_PATH, "chromedriver.exe"),
+        chromeVersion,
+      });
+    },
+  );
 });

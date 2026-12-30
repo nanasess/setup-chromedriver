@@ -125,7 +125,10 @@ beforeEach(() => {
     version: "131.0.6778.204",
     url: "https://example.com/chromedriver-linux64.zip",
   });
-  downloadLegacyVersion.mockResolvedValue("/tmp/extracted");
+  downloadLegacyVersion.mockResolvedValue({
+    version: "114.0.5735.90",
+    extractedDir: "/tmp/extracted",
+  });
   resolveLegacyVersion.mockResolvedValue("114.0.5735.90");
   detectFullChromeVersion.mockResolvedValue("131.0.6778.204");
   fetchTextMock.mockResolvedValue("-----BEGIN PGP PUBLIC KEY BLOCK-----\n");
@@ -411,7 +414,10 @@ describe("installOnUnix - legacy (<115)", () => {
   test("legacy moves chromedriver from the zip root and skips version output", async () => {
     setPresentCommands(["sudo", "dpkg", "curl", "jq", "unzip"]);
     execMock.mockResolvedValue(0);
-    downloadLegacyVersion.mockResolvedValue("/tmp/legacy");
+    downloadLegacyVersion.mockResolvedValue({
+      version: "114.0.5735.90",
+      extractedDir: "/tmp/legacy",
+    });
 
     await installOnUnix({ version: "114", arch: "linux64", chromeapp: "" });
 
@@ -638,4 +644,33 @@ describe("installOnUnix - sudo handling in mv", () => {
     );
     expect(move.dest).toBe(INSTALL_PATH);
   });
+});
+
+// ---------------------------------------------------------------------------
+// Result (outputs of the action)
+// ---------------------------------------------------------------------------
+
+describe("installOnUnix - result", () => {
+  beforeEach(() => setPresentCommands(["sudo", "dpkg", "unzip"]));
+
+  test.each([
+    // [requested, detected Chrome, installed, reported Chrome]
+    ["", "131.0.6778.204", "131.0.6778.204", "131.0.6778.204"],
+    ["131", "unused", "131.0.6778.204", ""],
+    ["", "114.0.5735.199", "114.0.5735.90", "114.0.5735.199"],
+    ["114", "unused", "114.0.5735.90", ""],
+  ])(
+    "requested '%s', Chrome %s => ChromeDriver %s, chromeVersion '%s'",
+    async (version, detected, chromedriverVersion, chromeVersion) => {
+      detectFullChromeVersion.mockResolvedValue(detected);
+
+      await expect(
+        installOnUnix({ version, arch: "linux64", chromeapp: "" }),
+      ).resolves.toEqual({
+        chromedriverVersion,
+        chromedriverPath: INSTALL_PATH,
+        chromeVersion,
+      });
+    },
+  );
 });

@@ -201,6 +201,27 @@ jobs:
 | `chromedriver-version` | The ChromeDriver version to install. A partial version such as `131` selects its latest release. If a full version does not exist, the latest release of the same `major.minor.build` is used. If there is none either, versions below 115 use the latest release of the same major, and later versions fail | No | Auto-detected |
 | `chromeapp` | Custom Chrome binary name (Linux/macOS only) | No | System default |
 
+### Outputs
+
+Available in `v3.2.0` and later.
+
+| Output | Description | Example |
+|--------|-------------|---------|
+| `chromedriver-version` | The installed ChromeDriver version | `131.0.6778.87` |
+| `chromedriver-path` | The absolute path of the installed ChromeDriver | `/usr/local/bin/chromedriver` |
+| `chrome-version` | The detected Chrome version. Empty when `chromedriver-version` is specified, because Chrome is not inspected then | `131.0.6778.85` |
+
+```yaml
+steps:
+  - id: chromedriver
+    uses: nanasess/setup-chromedriver@v3.1.0 # pinning a full commit SHA is recommended
+  - run: npm test
+    env:
+      # Pass outputs through `env`: Windows paths contain backslashes, which
+      # bash would interpret if they were embedded in the script.
+      CHROMEDRIVER_PATH: ${{ steps.chromedriver.outputs.chromedriver-path }}
+```
+
 ## 📚 Examples
 
 ### Running Tests

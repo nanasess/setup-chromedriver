@@ -2,7 +2,7 @@ import './sourcemap-register.cjs';import { createRequire as __WEBPACK_EXTERNAL_c
 const __WEBPACK_EXTERNAL_createRequire_require = __WEBPACK_EXTERNAL_createRequire(import.meta.url);
 import { EOL as __WEBPACK_EXTERNAL_MODULE_os_EOL__, arch as __WEBPACK_EXTERNAL_MODULE_os_arch__, default as __WEBPACK_EXTERNAL_MODULE_os_default__ } from "os";
 import { randomUUID as __WEBPACK_EXTERNAL_MODULE_crypto_randomUUID__ } from "crypto";
-import { constants as __WEBPACK_EXTERNAL_MODULE_fs_constants__, createWriteStream as __WEBPACK_EXTERNAL_MODULE_fs_createWriteStream__, existsSync as __WEBPACK_EXTERNAL_MODULE_fs_existsSync__, promises as __WEBPACK_EXTERNAL_MODULE_fs_promises__ } from "fs";
+import { appendFileSync as __WEBPACK_EXTERNAL_MODULE_fs_appendFileSync__, constants as __WEBPACK_EXTERNAL_MODULE_fs_constants__, createWriteStream as __WEBPACK_EXTERNAL_MODULE_fs_createWriteStream__, existsSync as __WEBPACK_EXTERNAL_MODULE_fs_existsSync__, promises as __WEBPACK_EXTERNAL_MODULE_fs_promises__ } from "fs";
 import { basename as __WEBPACK_EXTERNAL_MODULE_path_basename__, delimiter as __WEBPACK_EXTERNAL_MODULE_path_delimiter__, dirname as __WEBPACK_EXTERNAL_MODULE_path_dirname__, extname as __WEBPACK_EXTERNAL_MODULE_path_extname__, join as __WEBPACK_EXTERNAL_MODULE_path_join__, relative as __WEBPACK_EXTERNAL_MODULE_path_relative__, resolve as __WEBPACK_EXTERNAL_MODULE_path_resolve__, sep as __WEBPACK_EXTERNAL_MODULE_path_sep__ } from "path";
 import * as __WEBPACK_EXTERNAL_MODULE_http__ from "http";
 import * as __WEBPACK_EXTERNAL_MODULE_https__ from "https";
@@ -36511,10 +36511,6 @@ function escapeProperty(s) {
 ;// external "fs"
 
 ;// ./node_modules/.pnpm/@actions+core@3.0.1/node_modules/@actions/core/lib/file-command.js
-/* unused harmony import specifier */ var file_command_crypto;
-/* unused harmony import specifier */ var fs;
-/* unused harmony import specifier */ var os;
-/* unused harmony import specifier */ var file_command_toCommandValue;
 // For internal use, subject to change.
 // We use any as a valid input type
 /* eslint-disable @typescript-eslint/no-explicit-any */
@@ -36527,16 +36523,16 @@ function issueFileCommand(command, message) {
     if (!filePath) {
         throw new Error(`Unable to find environment variable for file command ${command}`);
     }
-    if (!fs.existsSync(filePath)) {
+    if (!__WEBPACK_EXTERNAL_MODULE_fs_existsSync__(filePath)) {
         throw new Error(`Missing file at path: ${filePath}`);
     }
-    fs.appendFileSync(filePath, `${file_command_toCommandValue(message)}${os.EOL}`, {
+    __WEBPACK_EXTERNAL_MODULE_fs_appendFileSync__(filePath, `${toCommandValue(message)}${__WEBPACK_EXTERNAL_MODULE_os_EOL__}`, {
         encoding: 'utf8'
     });
 }
 function prepareKeyValueMessage(key, value) {
-    const delimiter = `ghadelimiter_${file_command_crypto.randomUUID()}`;
-    const convertedValue = file_command_toCommandValue(value);
+    const delimiter = `ghadelimiter_${__WEBPACK_EXTERNAL_MODULE_crypto_randomUUID__()}`;
+    const convertedValue = toCommandValue(value);
     // These should realistically never happen, but just in case someone finds a
     // way to exploit uuid generation let's not allow keys or values that contain
     // the delimiter.
@@ -36546,7 +36542,7 @@ function prepareKeyValueMessage(key, value) {
     if (convertedValue.includes(delimiter)) {
         throw new Error(`Unexpected input: value should not contain the delimiter "${delimiter}"`);
     }
-    return `${key}<<${delimiter}${os.EOL}${convertedValue}${os.EOL}${delimiter}`;
+    return `${key}<<${delimiter}${__WEBPACK_EXTERNAL_MODULE_os_EOL__}${convertedValue}${__WEBPACK_EXTERNAL_MODULE_os_EOL__}${delimiter}`;
 }
 //# sourceMappingURL=file-command.js.map
 ;// external "path"
@@ -39024,7 +39020,6 @@ function getDetails() {
 /* unused harmony import specifier */ var core_prepareKeyValueMessage;
 /* unused harmony import specifier */ var core_toCommandValue;
 /* unused harmony import specifier */ var core_toCommandProperties;
-/* unused harmony import specifier */ var core_os;
 /* unused harmony import specifier */ var core_path;
 /* unused harmony import specifier */ var core_OidcClient;
 var core_awaiter = (undefined && undefined.__awaiter) || function (thisArg, _arguments, P, generator) {
@@ -39187,10 +39182,10 @@ function getBooleanInput(name, options) {
 function setOutput(name, value) {
     const filePath = process.env['GITHUB_OUTPUT'] || '';
     if (filePath) {
-        return core_issueFileCommand('OUTPUT', core_prepareKeyValueMessage(name, value));
+        return issueFileCommand('OUTPUT', prepareKeyValueMessage(name, value));
     }
-    process.stdout.write(core_os.EOL);
-    core_issueCommand('set-output', { name }, core_toCommandValue(value));
+    process.stdout.write(__WEBPACK_EXTERNAL_MODULE_os_EOL__);
+    issueCommand('set-output', { name }, toCommandValue(value));
 }
 /**
  * Enables or disables the echoing of commands into stdout for the rest of the step.
@@ -39486,9 +39481,9 @@ var semver = __nccwpck_require__(4271);
 ;// ./node_modules/.pnpm/@actions+tool-cache@4.0.0/node_modules/@actions/tool-cache/lib/manifest.js
 /* unused harmony import specifier */ var manifest_semver;
 /* unused harmony import specifier */ var manifest_debug;
-/* unused harmony import specifier */ var manifest_os;
+/* unused harmony import specifier */ var os;
 /* unused harmony import specifier */ var manifest_cp;
-/* unused harmony import specifier */ var manifest_fs;
+/* unused harmony import specifier */ var fs;
 var manifest_awaiter = (undefined && undefined.__awaiter) || function (thisArg, _arguments, P, generator) {
     function adopt(value) { return value instanceof P ? value : new P(function (resolve) { resolve(value); }); }
     return new (P || (P = Promise))(function (resolve, reject) {
@@ -39509,18 +39504,18 @@ const _internal = (/* unused pure expression or super */ null && ({
         const lsbReleaseFile = '/etc/lsb-release';
         const osReleaseFile = '/etc/os-release';
         let contents = '';
-        if (manifest_fs.existsSync(lsbReleaseFile)) {
-            contents = manifest_fs.readFileSync(lsbReleaseFile).toString();
+        if (fs.existsSync(lsbReleaseFile)) {
+            contents = fs.readFileSync(lsbReleaseFile).toString();
         }
-        else if (manifest_fs.existsSync(osReleaseFile)) {
-            contents = manifest_fs.readFileSync(osReleaseFile).toString();
+        else if (fs.existsSync(osReleaseFile)) {
+            contents = fs.readFileSync(osReleaseFile).toString();
         }
         return contents;
     }
 }));
 function _findMatch(versionSpec, stable, candidates, archFilter) {
     return manifest_awaiter(this, void 0, void 0, function* () {
-        const platFilter = manifest_os.platform();
+        const platFilter = os.platform();
         let result;
         let match;
         let file;
@@ -39561,7 +39556,7 @@ function _findMatch(versionSpec, stable, candidates, archFilter) {
 function _getOsVersion() {
     // TODO: add windows and other linux, arm variants
     // right now filtering on version is only an ubuntu and macos scenario for tools we build for hosted (python)
-    const plat = manifest_os.platform();
+    const plat = os.platform();
     let version = '';
     if (plat === 'darwin') {
         version = manifest_cp.execSync('sw_vers -productVersion').toString();
@@ -40609,14 +40604,18 @@ async function resolveFallbackVersion(version) {
  * than judged by its number of parts, because early releases have two-part
  * versions (e.g. "2.46").
  *
- * @returns The directory the archive was extracted into.
+ * @returns The version that was actually downloaded, and the directory the
+ *   archive was extracted into.
  */
 async function downloadLegacyVersion(version, arch) {
     const url = buildLegacyDownloadUrl(version, arch);
     info(`Installing ChromeDriver ${version} for ${arch}`);
     info(`Downloading ${url}...`);
     try {
-        return await downloadAndExtractZip(url, { throwOnNotFound: true });
+        const extractedDir = await downloadAndExtractZip(url, {
+            throwOnNotFound: true,
+        });
+        return { version, extractedDir };
     }
     catch (error) {
         if (!(error instanceof ArchiveNotFoundError)) {
@@ -40634,7 +40633,8 @@ async function downloadLegacyVersion(version, arch) {
     }
     const fallbackUrl = buildLegacyDownloadUrl(fallback, arch);
     info(`Downloading ${fallbackUrl}...`);
-    return downloadAndExtractZip(fallbackUrl);
+    const extractedDir = await downloadAndExtractZip(fallbackUrl);
+    return { version: fallback, extractedDir };
 }
 
 ;// ./lib/installer/unix.js
@@ -40871,12 +40871,16 @@ async function installOnUnix(opts) {
             info(`VERSION=${version}`);
         }
         // Download + unzip. Legacy zip has the `chromedriver` binary at the root.
-        const extractedDir = await downloadLegacyVersion(version, legacyArch);
-        const source = __WEBPACK_EXTERNAL_MODULE_path_join__(extractedDir, "chromedriver");
+        const downloaded = await downloadLegacyVersion(version, legacyArch);
+        const source = __WEBPACK_EXTERNAL_MODULE_path_join__(downloaded.extractedDir, "chromedriver");
         // `${sudo} mv chromedriver /usr/local/bin/chromedriver`
         await sudoMove(sudo, source, installPath);
         // `exit` -- legacy path terminates without printing versions.
-        return;
+        return {
+            chromedriverVersion: downloaded.version,
+            chromedriverPath: installPath,
+            chromeVersion: detectedFullVersion ?? "",
+        };
     }
     // -------------------------------------------------------------------------
     // Modern (>=115)
@@ -40913,6 +40917,11 @@ async function installOnUnix(opts) {
     // `echo Chromedriver version:; /usr/local/bin/chromedriver --version`
     info("Chromedriver version:");
     await exec(installPath, ["--version"]);
+    return {
+        chromedriverVersion: version,
+        chromedriverPath: installPath,
+        chromeVersion: detectedFullVersion ?? "",
+    };
 }
 
 ;// ./lib/installer/windows.js
@@ -40954,32 +40963,36 @@ async function installOnWindows(opts) {
     const chromeapp = opts.chromeapp || getDefaultChromePath("win32");
     // Step 2: without a requested version, detect the full Chrome version (PE
     // FileVersion via powershell). Chrome is not needed when one was requested.
-    let requestedVersion = opts.version;
-    if (!requestedVersion) {
-        requestedVersion = await detectFullChromeVersion("win32", chromeapp);
-        info(`Chrome version: ${requestedVersion}`);
+    let chromeVersion = "";
+    if (!opts.version) {
+        chromeVersion = await detectFullChromeVersion("win32", chromeapp);
+        info(`Chrome version: ${chromeVersion}`);
     }
+    const requestedVersion = opts.version || chromeVersion;
     // Step 3: determine the major version.
     const majorVersion = parseMajorVersion(requestedVersion);
     // Install destination (C:\SeleniumWebDrivers\ChromeDriver).
     const installPath = getInstallPath("win32");
     await mkdirP(installPath);
+    const chromedriverPath = __WEBPACK_EXTERNAL_MODULE_path_join__(installPath, "chromedriver.exe");
     // Step 4: legacy (<115).
     if (isLegacyVersion(majorVersion)) {
         // A detected Chrome version is not a ChromeDriver version, so it is only
         // used to pick the latest release of that major.
         const version = opts.version || (await resolveLegacyVersion(majorVersion));
-        const extractedDir = await downloadLegacyVersion(version, "win32");
+        const downloaded = await downloadLegacyVersion(version, "win32");
         // Legacy zip: chromedriver.exe is at the root of the archive.
-        const binary = __WEBPACK_EXTERNAL_MODULE_path_join__(extractedDir, "chromedriver.exe");
+        const binary = __WEBPACK_EXTERNAL_MODULE_path_join__(downloaded.extractedDir, "chromedriver.exe");
         // Use cp, not mv: tool-cache extracts to the temp drive (D:) while the
         // install path is on C:, and io.mv uses fs.rename which fails with EXDEV
         // across drives. The original ps1 used Move-Item, which copies across
         // volumes. A copy achieves the same install (the temp source is ephemeral).
-        await cp(binary, __WEBPACK_EXTERNAL_MODULE_path_join__(installPath, "chromedriver.exe"), {
-            force: true,
-        });
-        return;
+        await cp(binary, chromedriverPath, { force: true });
+        return {
+            chromedriverVersion: downloaded.version,
+            chromedriverPath,
+            chromeVersion,
+        };
     }
     // Step 5: modern (>=115).
     // Chrome for Testing publishes a native x64 `win64` build for every modern
@@ -40996,9 +41009,8 @@ async function installOnWindows(opts) {
     const binary = __WEBPACK_EXTERNAL_MODULE_path_join__(extractedDir, "chromedriver-win64", "chromedriver.exe");
     // Use cp, not mv: see the legacy branch above — io.mv (fs.rename) fails with
     // EXDEV when the temp drive (D:) and the install path (C:) differ.
-    await cp(binary, __WEBPACK_EXTERNAL_MODULE_path_join__(installPath, "chromedriver.exe"), {
-        force: true,
-    });
+    await cp(binary, chromedriverPath, { force: true });
+    return { chromedriverVersion: version, chromedriverPath, chromeVersion };
 }
 
 ;// ./lib/setup-chromedriver.js
@@ -41020,12 +41032,12 @@ async function run() {
         // and runs under emulation, since Chrome for Testing ships no win-arm64
         // build.
         const arch = mapArchitecture(process.platform, __WEBPACK_EXTERNAL_MODULE_os_arch__());
-        if (arch == "win32") {
-            await installOnWindows({ version, chromeapp });
-        }
-        else {
-            await installOnUnix({ version, arch, chromeapp });
-        }
+        const result = arch == "win32"
+            ? await installOnWindows({ version, chromeapp })
+            : await installOnUnix({ version, arch, chromeapp });
+        setOutput("chromedriver-version", result.chromedriverVersion);
+        setOutput("chromedriver-path", result.chromedriverPath);
+        setOutput("chrome-version", result.chromeVersion);
     }
     catch (error) {
         if (error instanceof Error) {

@@ -80,9 +80,17 @@ jobs:
       - if: runner.os == 'macOS'
         run: softwareupdate --install-rosetta --agree-to-license
 
-      - uses: ./
+      - id: chromedriver
+        uses: ./
         with:
           chromedriver-version: ${{ matrix.case.version }}
+
+      - name: Check the outputs
+        shell: bash
+        env:
+          OUTPUTS: ${{ toJSON(steps.chromedriver.outputs) }}
+          EXPECT_CHROME: empty
+        run: bash .github/scripts/check-outputs.sh
 
       # Install-only smoke: confirm the legacy binary is installed and reports
       # the expected version. No browser is launched (see the header comment).

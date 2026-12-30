@@ -80,9 +80,17 @@ jobs:
       # path that was broken on Debian 12+ under the old `apt-key` scheme (#243),
       # so a green run proves the modernized path works on bookworm too.
       - name: Run setup-chromedriver
+        id: chromedriver
         uses: ./
         with:
           chromeapp: google-chrome-stable
+
+      - name: Check the outputs
+        shell: bash
+        env:
+          OUTPUTS: ${{ toJSON(steps.chromedriver.outputs) }}
+          EXPECT_CHROME: detected
+        run: bash .github/scripts/check-outputs.sh
 
       # Smoke test: prove both binaries installed and are runnable inside the
       # container. `--version` checks the binary loads; the headless `--dump-dom`

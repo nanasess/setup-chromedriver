@@ -70,9 +70,10 @@ describe("downloadLegacyVersion", () => {
   it.each(["114.0.5735.16", "2.46"])(
     "downloads an existing version as is, with no extra request: %s",
     async (version) => {
-      await expect(downloadLegacyVersion(version, "win32")).resolves.toBe(
-        `${BASE}${version}/chromedriver_win32.zip`,
-      );
+      await expect(downloadLegacyVersion(version, "win32")).resolves.toEqual({
+        version,
+        extractedDir: `${BASE}${version}/chromedriver_win32.zip`,
+      });
       expect(mockedDownload).toHaveBeenCalledTimes(1);
       expect(mockedFetchText).not.toHaveBeenCalled();
       expect(core.warning).not.toHaveBeenCalled();
@@ -88,9 +89,10 @@ describe("downloadLegacyVersion", () => {
   ])(
     "falls back from %s to %s (warnings: %i)",
     async (version, latest, warnings) => {
-      await expect(downloadLegacyVersion(version, "win32")).resolves.toBe(
-        `${BASE}114.0.5735.90/chromedriver_win32.zip`,
-      );
+      await expect(downloadLegacyVersion(version, "win32")).resolves.toEqual({
+        version: "114.0.5735.90",
+        extractedDir: `${BASE}114.0.5735.90/chromedriver_win32.zip`,
+      });
       expect(mockedFetchText).toHaveBeenLastCalledWith(`${BASE}${latest}`);
       expect(core.warning).toHaveBeenCalledTimes(warnings);
     },
