@@ -100,7 +100,7 @@ Release order:
 1. Make sure `lib/` and `dist/index.js` are regenerated (`pnpm build`,
    `pnpm package`) and committed on `main`.
 2. Open and merge a release-prep PR that bumps the version strings in the
-   README examples (e.g. `@v3.1.0` → `@v3.2.0`, including the `# v3.x.y`
+   README examples (e.g. `@v4.0.0` → `@v4.1.0`, including the `# v4.x.y`
    comment in Quick Start), and bumps the third-party actions in the README to
    their latest releases (see the README policy below). Version strings must be
    updated **before** tagging
@@ -108,13 +108,13 @@ Release order:
 3. Wait for the "Attest dist" workflow (`attest-dist.yml`) to succeed on that
    commit, and check it with the command in the README ("Verify the Build").
 4. Tag that commit and publish the release (`vX.Y.Z`). Move the floating major
-   tag (`v3`) with `git tag -f` / `git push -f`; it is a plain tag without a
+   tag (`v4`) with `git tag -f` / `git push -f`; it is a plain tag without a
    release, so it is not locked by immutability.
 
 README policy for action references:
 
 - Recommend pinning by full commit SHA first, exact patch version second.
-  Floating major tags (`@v3`) are not recommended.
+  Floating major tags (`@v4`) are not recommended.
 - Do **not** write a concrete commit SHA of this action in the README. A
   commit cannot contain its own SHA, so the README in a tagged commit could
   only show the previous release's SHA. Use the `<full-commit-sha>`
@@ -133,3 +133,5 @@ README policy for action references:
   List the actions to check with `grep -n 'uses:' README.md`.
 - `v3.1.0` and earlier predate immutability; do not describe them as
   immutable. The floating `v2` tag still points to #192, not `v2.4.0`.
+- `v3` is frozen at `v3.2.0` since `v4.0.0`. Do not move the `v3` tag to a `v4`
+  release: `v4` has breaking changes.
