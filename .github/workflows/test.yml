@@ -27,7 +27,6 @@ jobs:
           - ubuntu-22.04
           - macos-latest
           - macos-15
-          - macos-14
         branch:
           # TEMPORARY parity gate (issue #159): run @master (current shell) and
           # 'now' (new native TypeScript) side-by-side to prove behavioral
@@ -102,7 +101,6 @@ jobs:
           - ubuntu-22.04
           - macos-latest
           - macos-15
-          - macos-14
         branch:
           # TEMPORARY parity gate (issue #159): run @master (current shell) and
           # 'now' (new native TypeScript) side-by-side to prove behavioral

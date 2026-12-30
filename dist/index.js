@@ -35992,7 +35992,7 @@ const _summary = new Summary();
  * @deprecated use `core.summary`
  */
 const markdownSummary = (/* unused pure expression or super */ null && (_summary));
-const summary = (/* unused pure expression or super */ null && (_summary));
+const summary = _summary;
 //# sourceMappingURL=summary.js.map
 ;// CONCATENATED MODULE: ./node_modules/.pnpm/@actions+core@3.0.1/node_modules/@actions/core/lib/path-utils.js
 
@@ -39028,12 +39028,35 @@ async function installOnWindows(opts) {
 
 
 
+const REPLACEMENT = "uses: nanasess/setup-chromedriver@v4.0.0";
+const MIGRATION_URL = "https://github.com/nanasess/setup-chromedriver#-migrating-from-an-older-version";
+/** Ask users of the frozen `master` branch to move to a release. */
+async function warnDeprecatedBranch() {
+    warning("nanasess/setup-chromedriver@master is deprecated and receives no updates, including security fixes. " +
+        `Please change the step to "${REPLACEMENT}" or pin a full commit SHA. ` +
+        `See ${MIGRATION_URL}`);
+    try {
+        await summary
+            .addRaw("### ⚠️ `nanasess/setup-chromedriver@master` is deprecated\n\n")
+            .addRaw("The `master` branch receives no updates, including security fixes. " +
+            "Please move to a release:\n\n")
+            .addRaw("```diff\n" +
+            "-- uses: nanasess/setup-chromedriver@master\n" +
+            `+- ${REPLACEMENT}\n` +
+            "```\n\n")
+            .addRaw(`[What to check when migrating](${MIGRATION_URL})\n`)
+            .write();
+    }
+    catch (error) {
+        // The notice must never break a workflow, e.g. when the summary file is
+        // missing or not writable.
+        core_debug(`Could not write the job summary: ${error}`);
+    }
+}
 async function run() {
     try {
         console.log(`##setup chromedriver`);
-        warning("nanasess/setup-chromedriver@master is deprecated and no longer maintained. " +
-            "Please switch to a release tag: uses: nanasess/setup-chromedriver@v3 " +
-            "(or pin a full commit SHA). The master branch will not receive future updates.");
+        await warnDeprecatedBranch();
         const version = getInput("chromedriver-version", { required: false });
         const chromeapp = getInput("chromeapp", { required: false });
         const plat = process.platform;
