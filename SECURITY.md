@@ -4,9 +4,9 @@
 
 | Version | Supported |
 |---------|-----------|
-| Latest `v3` release | ✅ |
-| Older `v3` releases | ❌ Please upgrade to the latest release |
-| `v2`, `v1` and the `master` branch | ❌ Frozen, no further updates |
+| Latest `v4` release | ✅ |
+| Older `v4` releases | ❌ Please upgrade to the latest release |
+| `v3`, `v2`, `v1` and the `master` branch | ❌ Frozen, no further updates |
 
 Fixes are published as a new release. Published releases and their tags are
 never changed, so workflows pinned to a commit SHA or an exact version need to
