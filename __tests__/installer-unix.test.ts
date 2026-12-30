@@ -36,9 +36,11 @@ jest.unstable_mockModule("@actions/core", () => ({
 jest.unstable_mockModule("../src/installer/download.js", () => ({
   downloadAndExtractZip: jest.fn(),
 }));
+jest.unstable_mockModule("../src/installer/legacy.js", () => ({
+  downloadLegacyVersion: jest.fn(),
+}));
 jest.unstable_mockModule("../src/installer/version.js", () => ({
   detectFullChromeVersion: jest.fn(),
-  resolveLegacyDownload: jest.fn(),
   resolveLegacyVersion: jest.fn(),
   resolveModernDownload: jest.fn(),
 }));
@@ -51,14 +53,15 @@ const exec = await import("@actions/exec");
 const io = await import("@actions/io");
 const { installOnUnix } = await import("../src/installer/unix.js");
 const downloadMod = await import("../src/installer/download.js");
+const legacyMod = await import("../src/installer/legacy.js");
 const versionMod = await import("../src/installer/version.js");
 const httpMod = await import("../src/installer/http.js");
 
 const execMock = jest.mocked(exec.exec);
 const whichMock = jest.mocked(io.which);
 const downloadAndExtractZip = jest.mocked(downloadMod.downloadAndExtractZip);
+const downloadLegacyVersion = jest.mocked(legacyMod.downloadLegacyVersion);
 const detectFullChromeVersion = jest.mocked(versionMod.detectFullChromeVersion);
-const resolveLegacyDownload = jest.mocked(versionMod.resolveLegacyDownload);
 const resolveLegacyVersion = jest.mocked(versionMod.resolveLegacyVersion);
 const resolveModernDownload = jest.mocked(versionMod.resolveModernDownload);
 const fetchTextMock = jest.mocked(httpMod.fetchText);
@@ -122,10 +125,7 @@ beforeEach(() => {
     version: "131.0.6778.204",
     url: "https://example.com/chromedriver-linux64.zip",
   });
-  resolveLegacyDownload.mockResolvedValue({
-    version: "114.0.5735.16",
-    url: "https://example.com/114.0.5735.16/chromedriver.zip",
-  });
+  downloadLegacyVersion.mockResolvedValue("/tmp/extracted");
   resolveLegacyVersion.mockResolvedValue("114.0.5735.90");
   detectFullChromeVersion.mockResolvedValue("131.0.6778.204");
   fetchTextMock.mockResolvedValue("-----BEGIN PGP PUBLIC KEY BLOCK-----\n");
@@ -411,7 +411,7 @@ describe("installOnUnix - legacy (<115)", () => {
   test("legacy moves chromedriver from the zip root and skips version output", async () => {
     setPresentCommands(["sudo", "dpkg", "curl", "jq", "unzip"]);
     execMock.mockResolvedValue(0);
-    downloadAndExtractZip.mockResolvedValue("/tmp/legacy");
+    downloadLegacyVersion.mockResolvedValue("/tmp/legacy");
 
     await installOnUnix({ version: "114", arch: "linux64", chromeapp: "" });
 
@@ -437,13 +437,13 @@ describe("installOnUnix - legacy (<115)", () => {
     await installOnUnix({ version: "", arch: "linux64", chromeapp: "" });
 
     expect(resolveLegacyVersion).toHaveBeenCalledWith(114);
-    expect(resolveLegacyDownload).not.toHaveBeenCalled();
-    expect(downloadAndExtractZip).toHaveBeenCalledWith(
-      "https://chromedriver.storage.googleapis.com/114.0.5735.90/chromedriver_linux64.zip",
+    expect(downloadLegacyVersion).toHaveBeenCalledWith(
+      "114.0.5735.90",
+      "linux64",
     );
   });
 
-  test("legacy with a requested version downloads what it resolves to, without detecting Chrome", async () => {
+  test("legacy with a requested version passes it on, without detecting Chrome", async () => {
     setPresentCommands(["sudo", "dpkg", "unzip"]);
 
     await installOnUnix({
@@ -453,13 +453,10 @@ describe("installOnUnix - legacy (<115)", () => {
     });
 
     expect(detectFullChromeVersion).not.toHaveBeenCalled();
-    expect(resolveLegacyDownload).toHaveBeenCalledWith(
+    expect(resolveLegacyVersion).not.toHaveBeenCalled();
+    expect(downloadLegacyVersion).toHaveBeenCalledWith(
       "114.0.5735.16",
       "mac64",
-    );
-    expect(resolveLegacyVersion).not.toHaveBeenCalled();
-    expect(downloadAndExtractZip).toHaveBeenCalledWith(
-      "https://example.com/114.0.5735.16/chromedriver.zip",
     );
   });
 

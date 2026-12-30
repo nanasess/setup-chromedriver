@@ -30,16 +30,15 @@ import * as io from "@actions/io";
 import * as path from "path";
 
 import {
-  buildLegacyDownloadUrl,
   getDefaultChromePath,
   getInstallPath,
   isLegacyVersion,
   parseMajorVersion,
 } from "../chromedriver-helper.js";
 import { downloadAndExtractZip } from "./download.js";
+import { downloadLegacyVersion } from "./legacy.js";
 import {
   detectFullChromeVersion,
-  resolveLegacyDownload,
   resolveLegacyVersion,
   resolveModernDownload,
 } from "./version.js";
@@ -70,17 +69,8 @@ export async function installOnWindows(opts: {
   if (isLegacyVersion(majorVersion)) {
     // A detected Chrome version is not a ChromeDriver version, so it is only
     // used to pick the latest release of that major.
-    let version: string;
-    let url: string;
-    if (opts.version) {
-      ({ version, url } = await resolveLegacyDownload(opts.version, "win32"));
-    } else {
-      version = await resolveLegacyVersion(majorVersion);
-      url = buildLegacyDownloadUrl(version, "win32");
-    }
-    core.info(`Installing ChromeDriver ${version} for win32`);
-    core.info(`Downloading ${url}...`);
-    const extractedDir = await downloadAndExtractZip(url);
+    const version = opts.version || (await resolveLegacyVersion(majorVersion));
+    const extractedDir = await downloadLegacyVersion(version, "win32");
     // Legacy zip: chromedriver.exe is at the root of the archive.
     const binary = path.join(extractedDir, "chromedriver.exe");
     // Use cp, not mv: tool-cache extracts to the temp drive (D:) while the

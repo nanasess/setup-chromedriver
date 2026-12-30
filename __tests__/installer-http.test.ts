@@ -20,16 +20,14 @@ import { jest } from "@jest/globals";
 // an object backed by this shared mock. Declared before the mock factory so it
 // is captured by the closure when `await import()` evaluates http.ts.
 const mockGet = jest.fn() as jest.Mock<(url: string) => Promise<unknown>>;
-const mockHead = jest.fn() as jest.Mock<(url: string) => Promise<unknown>>;
 
 jest.unstable_mockModule("typed-rest-client/HttpClient.js", () => ({
   HttpClient: jest.fn().mockImplementation(() => ({
     get: mockGet,
-    head: mockHead,
   })),
 }));
 
-const { fetchText, fetchJson, HttpStatusError, isNotFound } =
+const { fetchText, fetchJson, HttpStatusError } =
   await import("../src/installer/http.js");
 
 /**
@@ -49,7 +47,6 @@ describe("installer/http", () => {
     // mockRejectedValue implementation set by a previous test, so default
     // return values never leak across tests.
     mockGet.mockReset();
-    mockHead.mockReset();
     jest.useFakeTimers();
   });
 
@@ -185,37 +182,6 @@ describe("installer/http", () => {
 
       expect(result).toBe("ok");
       expect(mockGet).toHaveBeenCalledTimes(2);
-    });
-  });
-
-  describe("isNotFound", () => {
-    const URL = "https://example.com/some.zip";
-
-    it.each([
-      [404, true],
-      [200, false],
-      [403, false],
-    ])("status %i => %s without retrying", async (status, expected) => {
-      mockHead.mockResolvedValueOnce(makeResponse(status, ""));
-
-      await expect(runWithTimers(isNotFound(URL))).resolves.toBe(expected);
-      expect(mockHead).toHaveBeenCalledTimes(1);
-    });
-
-    it("retries transient failures until a definite 404", async () => {
-      mockHead
-        .mockResolvedValueOnce(makeResponse(503, ""))
-        .mockRejectedValueOnce(new Error("ECONNRESET"))
-        .mockResolvedValueOnce(makeResponse(404, ""));
-
-      await expect(runWithTimers(isNotFound(URL))).resolves.toBe(true);
-    });
-
-    it("is inconclusive (false), not an error, when the server is unreachable", async () => {
-      mockHead.mockRejectedValue(new Error("ETIMEDOUT"));
-
-      await expect(runWithTimers(isNotFound(URL))).resolves.toBe(false);
-      expect(mockHead).toHaveBeenCalledTimes(3);
     });
   });
 

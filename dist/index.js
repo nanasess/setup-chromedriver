@@ -40298,6 +40298,9 @@ function _unique(values) {
 //# sourceMappingURL=tool-cache.js.map
 ;// ./lib/installer/download.js
 
+/** The requested archive does not exist (HTTP 404). */
+class ArchiveNotFoundError extends Error {
+}
 /**
  * Downloads a ChromeDriver zip from the given URL and extracts it.
  *
@@ -40317,9 +40320,11 @@ function _unique(values) {
  * and modern Windows (single-nested `chromedriver-win32/`).
  *
  * @param url The URL of the ChromeDriver zip archive.
+ * @param options.throwOnNotFound Throw an `ArchiveNotFoundError` on the first
+ *   404 instead of retrying, for callers that have a fallback.
  * @returns The absolute path of the directory the archive was extracted into.
  */
-async function downloadAndExtractZip(url) {
+async function downloadAndExtractZip(url, options = {}) {
     const maxRetries = 10;
     // Linear backoff base (ms), consistent with installer/http.ts.
     const retryBaseMs = 500;
@@ -40331,6 +40336,11 @@ async function downloadAndExtractZip(url) {
             return extractedDir;
         }
         catch (error) {
+            if (options.throwOnNotFound &&
+                error instanceof HTTPError &&
+                error.httpStatusCode === 404) {
+                throw new ArchiveNotFoundError(`${url} was not found`);
+            }
             lastError = error;
             // Back off between attempts to avoid hammering the server and to give
             // transient failures time to clear (mirrors curl --retry behavior).
@@ -40385,15 +40395,6 @@ function isRetryableStatusCode(statusCode) {
         statusCode === 429 ||
         (statusCode >= 500 && statusCode <= 599));
 }
-// Existence probe: a few quick attempts are enough, since the caller falls back
-// to a regular (fully retried) download when the probe is inconclusive.
-const PROBE_ATTEMPTS = 3;
-const PROBE_TIMEOUT_MS = 10000;
-const probeClient = new typed_rest_client_HttpClient.HttpClient(USER_AGENT, [], {
-    allowRedirects: true,
-    allowRedirectDowngrade: true,
-    socketTimeout: PROBE_TIMEOUT_MS,
-});
 async function sleep(ms) {
     return new Promise((resolve) => setTimeout(resolve, ms));
 }
@@ -40459,33 +40460,6 @@ async function fetchJson(url) {
     const body = await getWithRetry(url);
     return JSON.parse(body);
 }
-/**
- * Check with a HEAD request whether a URL is definitely missing.
- *
- * Returns true only on a 404. Anything else, including network errors and
- * persistent 5xx responses, returns false: an inconclusive probe must never
- * make an installation fail that would have worked without the probe.
- */
-async function isNotFound(url) {
-    for (let attempt = 1; attempt <= PROBE_ATTEMPTS; attempt++) {
-        try {
-            const response = await probeClient.head(url);
-            const statusCode = response.message.statusCode ?? 0;
-            // Drain the (empty) body so the socket can be released.
-            await response.readBody();
-            if (!isRetryableStatusCode(statusCode)) {
-                return statusCode === 404;
-            }
-        }
-        catch {
-            // Network error: retry, then give up as inconclusive.
-        }
-        if (attempt < PROBE_ATTEMPTS) {
-            await sleep(RETRY_BASE_MS * attempt);
-        }
-    }
-    return false;
-}
 
 ;// ./lib/installer/version.js
 /**
@@ -40501,13 +40475,10 @@ async function isNotFound(url) {
  * - `resolveModernDownload` mirrors the Chrome-for-Testing JSON lookup with the
  *   version3 fallback (`extractDriverUrlFromJson` -> `findFallbackVersion`).
  * - `resolveLegacyVersion` mirrors `curl .../LATEST_RELEASE_$major`.
- * - `resolveLegacyDownload` turns a requested legacy version into a download,
- *   falling back when that exact version does not exist.
  *
  * The pure parsing / URL / JSON logic lives in `../chromedriver-helper` and is
  * reused here rather than reimplemented.
  */
-
 
 
 
@@ -40600,29 +40571,26 @@ async function resolveLegacyVersion(versionPrefix) {
     const body = await fetchText(buildLegacyLatestReleaseUrl(versionPrefix));
     return body.trim();
 }
+
+;// ./lib/installer/legacy.js
 /**
- * Resolve the legacy (<115) ChromeDriver download for a requested version.
- *
- *   1. The requested version is used as is when it exists.
- *   2. Otherwise (partial version such as "114", or a patch that was never
- *      released for ChromeDriver, e.g. a Chrome version), use the latest release
- *      of the same `major.minor.build`, then of the same major.
- *
- * Existence is probed rather than inferred from the number of version parts,
- * because early releases have two-part versions (e.g. "2.46"). Only a definite
- * 404 triggers a fallback, never a network error or a 5xx.
+ * Download of a legacy (<115) ChromeDriver version, shared by the Unix and
+ * Windows installers.
  */
-async function resolveLegacyDownload(version, arch) {
-    const url = buildLegacyDownloadUrl(version, arch);
-    if (!(await isNotFound(url))) {
-        return { version, url };
-    }
-    const majorVersion = parseMajorVersion(version);
+
+
+
+
+
+/**
+ * Latest release of the same `major.minor.build`, or of the same major when
+ * that build was never released. Only a 404 moves on to the major version.
+ */
+async function resolveFallbackVersion(version) {
     const parts = version.split(".");
-    let resolved;
     if (parts.length >= 3) {
         try {
-            resolved = await resolveLegacyVersion(parts.slice(0, 3).join("."));
+            return await resolveLegacyVersion(parts.slice(0, 3).join("."));
         }
         catch (error) {
             if (!(error instanceof HttpStatusError && error.statusCode === 404)) {
@@ -40630,16 +40598,43 @@ async function resolveLegacyDownload(version, arch) {
             }
         }
     }
-    resolved ??= await resolveLegacyVersion(majorVersion);
-    const message = `ChromeDriver ${version} was not found for ${arch}. Using ${resolved} instead.`;
-    if (parts.length >= 4) {
+    return resolveLegacyVersion(parseMajorVersion(version));
+}
+/**
+ * Download and extract a legacy version.
+ *
+ * When the archive does not exist (a partial version such as "114", or a patch
+ * that was never released for ChromeDriver, e.g. a Chrome version), the latest
+ * matching release is used instead. The version is simply tried first rather
+ * than judged by its number of parts, because early releases have two-part
+ * versions (e.g. "2.46").
+ *
+ * @returns The directory the archive was extracted into.
+ */
+async function downloadLegacyVersion(version, arch) {
+    const url = buildLegacyDownloadUrl(version, arch);
+    info(`Installing ChromeDriver ${version} for ${arch}`);
+    info(`Downloading ${url}...`);
+    try {
+        return await downloadAndExtractZip(url, { throwOnNotFound: true });
+    }
+    catch (error) {
+        if (!(error instanceof ArchiveNotFoundError)) {
+            throw error;
+        }
+    }
+    const fallback = await resolveFallbackVersion(version);
+    const message = `ChromeDriver ${version} was not found for ${arch}. Using ${fallback} instead.`;
+    if (version.split(".").length >= 4) {
         // A full version was asked for, so the substitution may be unexpected.
         warning(message);
     }
     else {
         info(message);
     }
-    return { version: resolved, url: buildLegacyDownloadUrl(resolved, arch) };
+    const fallbackUrl = buildLegacyDownloadUrl(fallback, arch);
+    info(`Downloading ${fallbackUrl}...`);
+    return downloadAndExtractZip(fallbackUrl);
 }
 
 ;// ./lib/installer/unix.js
@@ -40665,6 +40660,7 @@ async function resolveLegacyDownload(version, arch) {
  * reused here rather than reimplemented. HTTP, download/extract and version
  * resolution live in the sibling installer modules.
  */
+
 
 
 
@@ -40870,19 +40866,12 @@ async function installOnUnix(opts) {
         // `if [[ "${ARCH}" == "mac-arm64" ]]; then ARCH="mac64"; fi`
         const legacyArch = convertArchForLegacyAPI(arch);
         // `if [[ -z "${VERSION}" ]]; then VERSION=$(curl .../LATEST_RELEASE_$major); fi`
-        let url;
-        if (version) {
-            ({ version, url } = await resolveLegacyDownload(version, legacyArch));
-        }
-        else {
+        if (!version) {
             version = await resolveLegacyVersion(majorVersion);
             info(`VERSION=${version}`);
-            url = buildLegacyDownloadUrl(version, legacyArch);
         }
-        info(`Installing ChromeDriver ${version} for ${legacyArch}`);
-        info(`Downloading ${url}...`);
         // Download + unzip. Legacy zip has the `chromedriver` binary at the root.
-        const extractedDir = await downloadAndExtractZip(url);
+        const extractedDir = await downloadLegacyVersion(version, legacyArch);
         const source = __WEBPACK_EXTERNAL_MODULE_path_join__(extractedDir, "chromedriver");
         // `${sudo} mv chromedriver /usr/local/bin/chromedriver`
         await sudoMove(sudo, source, installPath);
@@ -40959,6 +40948,7 @@ async function installOnUnix(opts) {
 
 
 
+
 async function installOnWindows(opts) {
     // Step 1: resolve the Chrome app path.
     const chromeapp = opts.chromeapp || getDefaultChromePath("win32");
@@ -40978,18 +40968,8 @@ async function installOnWindows(opts) {
     if (isLegacyVersion(majorVersion)) {
         // A detected Chrome version is not a ChromeDriver version, so it is only
         // used to pick the latest release of that major.
-        let version;
-        let url;
-        if (opts.version) {
-            ({ version, url } = await resolveLegacyDownload(opts.version, "win32"));
-        }
-        else {
-            version = await resolveLegacyVersion(majorVersion);
-            url = buildLegacyDownloadUrl(version, "win32");
-        }
-        info(`Installing ChromeDriver ${version} for win32`);
-        info(`Downloading ${url}...`);
-        const extractedDir = await downloadAndExtractZip(url);
+        const version = opts.version || (await resolveLegacyVersion(majorVersion));
+        const extractedDir = await downloadLegacyVersion(version, "win32");
         // Legacy zip: chromedriver.exe is at the root of the archive.
         const binary = __WEBPACK_EXTERNAL_MODULE_path_join__(extractedDir, "chromedriver.exe");
         // Use cp, not mv: tool-cache extracts to the temp drive (D:) while the

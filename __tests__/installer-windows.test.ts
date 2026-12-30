@@ -27,9 +27,11 @@ jest.unstable_mockModule("@actions/io", () => ({
 jest.unstable_mockModule("../src/installer/download.js", () => ({
   downloadAndExtractZip: jest.fn(),
 }));
+jest.unstable_mockModule("../src/installer/legacy.js", () => ({
+  downloadLegacyVersion: jest.fn(),
+}));
 jest.unstable_mockModule("../src/installer/version.js", () => ({
   detectFullChromeVersion: jest.fn(),
-  resolveLegacyDownload: jest.fn(),
   resolveLegacyVersion: jest.fn(),
   resolveModernDownload: jest.fn(),
 }));
@@ -37,17 +39,18 @@ jest.unstable_mockModule("../src/installer/version.js", () => ({
 const io = await import("@actions/io");
 const { installOnWindows } = await import("../src/installer/windows.js");
 const downloadMod = await import("../src/installer/download.js");
+const legacyMod = await import("../src/installer/legacy.js");
 const versionMod = await import("../src/installer/version.js");
 
 const mockedIo = jest.mocked(io);
 const mockedDownloadAndExtractZip = jest.mocked(
   downloadMod.downloadAndExtractZip,
 );
+const mockedDownloadLegacyVersion = jest.mocked(
+  legacyMod.downloadLegacyVersion,
+);
 const mockedDetectFullChromeVersion = jest.mocked(
   versionMod.detectFullChromeVersion,
-);
-const mockedResolveLegacyDownload = jest.mocked(
-  versionMod.resolveLegacyDownload,
 );
 const mockedResolveLegacyVersion = jest.mocked(versionMod.resolveLegacyVersion);
 const mockedResolveModernDownload = jest.mocked(
@@ -63,6 +66,7 @@ beforeEach(() => {
   mockedIo.mkdirP.mockResolvedValue(undefined as never);
   mockedIo.cp.mockResolvedValue(undefined as never);
   mockedDownloadAndExtractZip.mockResolvedValue("C:\\extracted");
+  mockedDownloadLegacyVersion.mockResolvedValue("C:\\extracted");
 });
 
 describe("installOnWindows (modern, >=115)", () => {
@@ -151,15 +155,15 @@ describe("installOnWindows (legacy, <115)", () => {
     await installOnWindows({ version: "", chromeapp: "" });
 
     expect(mockedResolveLegacyVersion).toHaveBeenCalledWith(114);
-    expect(mockedResolveLegacyDownload).not.toHaveBeenCalled();
     expect(mockedResolveModernDownload).not.toHaveBeenCalled();
   });
 
-  it("downloads the legacy chromedriver_win32.zip from chromedriver.storage.googleapis.com", async () => {
+  it("downloads the win32 build of the resolved version", async () => {
     await installOnWindows({ version: "", chromeapp: "" });
 
-    expect(mockedDownloadAndExtractZip).toHaveBeenCalledWith(
-      "https://chromedriver.storage.googleapis.com/114.0.5735.90/chromedriver_win32.zip",
+    expect(mockedDownloadLegacyVersion).toHaveBeenCalledWith(
+      "114.0.5735.90",
+      "win32",
     );
   });
 
@@ -174,20 +178,13 @@ describe("installOnWindows (legacy, <115)", () => {
   });
 
   it("honors the requested legacy version without detecting Chrome", async () => {
-    const url = "https://example.com/100.0.4896.20/chromedriver_win32.zip";
-    mockedResolveLegacyDownload.mockResolvedValue({
-      version: "100.0.4896.20",
-      url,
-    });
-
     await installOnWindows({ version: "100.0.4896.20", chromeapp: "" });
 
     expect(mockedDetectFullChromeVersion).not.toHaveBeenCalled();
-    expect(mockedResolveLegacyDownload).toHaveBeenCalledWith(
+    expect(mockedDownloadLegacyVersion).toHaveBeenCalledWith(
       "100.0.4896.20",
       "win32",
     );
-    expect(mockedDownloadAndExtractZip).toHaveBeenCalledWith(url);
     expect(mockedResolveLegacyVersion).not.toHaveBeenCalled();
     expect(mockedResolveModernDownload).not.toHaveBeenCalled();
   });

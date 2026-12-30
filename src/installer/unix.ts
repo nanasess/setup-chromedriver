@@ -30,7 +30,6 @@ import {
   convertArchForApt,
   convertArchForLegacyAPI,
   convertArchForModernAPI,
-  buildLegacyDownloadUrl,
   getDefaultChromePath,
   getInstallPath,
   isLinuxArch,
@@ -41,9 +40,9 @@ import {
 } from "../chromedriver-helper.js";
 import { downloadAndExtractZip } from "./download.js";
 import { fetchText } from "./http.js";
+import { downloadLegacyVersion } from "./legacy.js";
 import {
   detectFullChromeVersion,
-  resolveLegacyDownload,
   resolveLegacyVersion,
   resolveModernDownload,
 } from "./version.js";
@@ -290,18 +289,12 @@ export async function installOnUnix(opts: InstallOnUnixOptions): Promise<void> {
     // `if [[ "${ARCH}" == "mac-arm64" ]]; then ARCH="mac64"; fi`
     const legacyArch = convertArchForLegacyAPI(arch);
     // `if [[ -z "${VERSION}" ]]; then VERSION=$(curl .../LATEST_RELEASE_$major); fi`
-    let url: string;
-    if (version) {
-      ({ version, url } = await resolveLegacyDownload(version, legacyArch));
-    } else {
+    if (!version) {
       version = await resolveLegacyVersion(majorVersion);
       core.info(`VERSION=${version}`);
-      url = buildLegacyDownloadUrl(version, legacyArch);
     }
-    core.info(`Installing ChromeDriver ${version} for ${legacyArch}`);
-    core.info(`Downloading ${url}...`);
     // Download + unzip. Legacy zip has the `chromedriver` binary at the root.
-    const extractedDir = await downloadAndExtractZip(url);
+    const extractedDir = await downloadLegacyVersion(version, legacyArch);
     const source = path.join(extractedDir, "chromedriver");
     // `${sudo} mv chromedriver /usr/local/bin/chromedriver`
     await sudoMove(sudo, source, installPath);

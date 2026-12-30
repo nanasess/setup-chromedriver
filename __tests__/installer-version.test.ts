@@ -2,43 +2,22 @@ import { jest } from "@jest/globals";
 import type { ExecOptions } from "@actions/exec";
 import type { ChromeKnownGoodVersions } from "../src/chromedriver-helper.js";
 
-jest.unstable_mockModule("@actions/core", () => ({
-  info: jest.fn(),
-  warning: jest.fn(),
-}));
 jest.unstable_mockModule("@actions/exec", () => ({
   exec: jest.fn(),
 }));
-class HttpStatusError extends Error {
-  readonly statusCode: number;
-
-  constructor(url: string, statusCode: number) {
-    super(`Request to ${url} failed with status code ${statusCode}`);
-    this.statusCode = statusCode;
-  }
-}
 jest.unstable_mockModule("../src/installer/http.js", () => ({
-  HttpStatusError,
   fetchJson: jest.fn(),
   fetchText: jest.fn(),
-  isNotFound: jest.fn(),
 }));
 
-const core = await import("@actions/core");
 const exec = await import("@actions/exec");
-const {
-  detectFullChromeVersion,
-  resolveLegacyDownload,
-  resolveLegacyVersion,
-  resolveModernDownload,
-} = await import("../src/installer/version.js");
-const { fetchJson, fetchText, isNotFound } =
-  await import("../src/installer/http.js");
+const { detectFullChromeVersion, resolveLegacyVersion, resolveModernDownload } =
+  await import("../src/installer/version.js");
+const { fetchJson, fetchText } = await import("../src/installer/http.js");
 
 const mockedExec = jest.mocked(exec.exec);
 const mockedFetchJson = jest.mocked(fetchJson);
 const mockedFetchText = jest.mocked(fetchText);
-const mockedIsNotFound = jest.mocked(isNotFound);
 
 // ---------------------------------------------------------------------------
 // Mock Chrome-for-Testing JSON fixture
@@ -280,103 +259,21 @@ describe("resolveLegacyVersion", () => {
     );
   });
 
+  it("accepts a major.minor.build prefix", async () => {
+    mockedFetchText.mockResolvedValue("114.0.5735.90");
+
+    await resolveLegacyVersion("114.0.5735");
+
+    expect(mockedFetchText).toHaveBeenCalledWith(
+      "https://chromedriver.storage.googleapis.com/LATEST_RELEASE_114.0.5735",
+    );
+  });
+
   it("trims surrounding whitespace from the response", async () => {
     mockedFetchText.mockResolvedValue("  100.0.4896.60  ");
 
     const version = await resolveLegacyVersion(100);
 
     expect(version).toBe("100.0.4896.60");
-  });
-});
-
-// ---------------------------------------------------------------------------
-// resolveLegacyDownload
-// ---------------------------------------------------------------------------
-
-describe("resolveLegacyDownload", () => {
-  const BASE = "https://chromedriver.storage.googleapis.com";
-
-  /** Simulate the legacy storage: only the given paths exist. */
-  function setStorage(files: Record<string, string>): void {
-    mockedIsNotFound.mockImplementation(
-      async (url) => !(url.slice(BASE.length + 1) in files),
-    );
-    mockedFetchText.mockImplementation(async (url) => {
-      const body = files[url.slice(BASE.length + 1)];
-      if (body === undefined) {
-        throw new HttpStatusError(url, 404);
-      }
-      return body;
-    });
-  }
-
-  beforeEach(() => {
-    // Mirrors what the real storage serves.
-    setStorage({
-      "114.0.5735.16/chromedriver_win32.zip": "",
-      "114.0.5735.90/chromedriver_win32.zip": "",
-      "2.46/chromedriver_win32.zip": "",
-      "LATEST_RELEASE_114.0.5735": "114.0.5735.90\n",
-      LATEST_RELEASE_114: "114.0.5735.90\n",
-    });
-  });
-
-  it.each(["114.0.5735.16", "2.46"])(
-    "uses an existing version as is: %s",
-    async (version) => {
-      await expect(resolveLegacyDownload(version, "win32")).resolves.toEqual({
-        version,
-        url: `${BASE}/${version}/chromedriver_win32.zip`,
-      });
-      expect(mockedFetchText).not.toHaveBeenCalled();
-      expect(core.warning).not.toHaveBeenCalled();
-    },
-  );
-
-  it.each([
-    ["114", "LATEST_RELEASE_114"],
-    ["114.0", "LATEST_RELEASE_114"],
-    ["114.0.5735", "LATEST_RELEASE_114.0.5735"],
-  ])("resolves the partial version %s via %s", async (version, latest) => {
-    await expect(resolveLegacyDownload(version, "win32")).resolves.toEqual({
-      version: "114.0.5735.90",
-      url: `${BASE}/114.0.5735.90/chromedriver_win32.zip`,
-    });
-    expect(mockedFetchText).toHaveBeenCalledWith(`${BASE}/${latest}`);
-    expect(core.warning).not.toHaveBeenCalled();
-  });
-
-  it.each([
-    ["114.0.5735.999", "LATEST_RELEASE_114.0.5735"],
-    ["114.0.9999.1", "LATEST_RELEASE_114"],
-  ])(
-    "substitutes the nonexistent version %s via %s with a warning",
-    async (version, latest) => {
-      const resolved = await resolveLegacyDownload(version, "win32");
-
-      expect(resolved.version).toBe("114.0.5735.90");
-      expect(mockedFetchText).toHaveBeenCalledWith(`${BASE}/${latest}`);
-      expect(core.warning).toHaveBeenCalledWith(
-        expect.stringContaining(version),
-      );
-    },
-  );
-
-  it.each([new HttpStatusError("url", 503), new Error("ECONNRESET")])(
-    "does not switch to the major release on %s",
-    async (error) => {
-      mockedFetchText.mockRejectedValue(error);
-
-      await expect(
-        resolveLegacyDownload("114.0.5735.999", "win32"),
-      ).rejects.toBe(error);
-      expect(mockedFetchText).toHaveBeenCalledTimes(1);
-    },
-  );
-
-  it("throws when the major version does not exist either", async () => {
-    await expect(resolveLegacyDownload("99.0.0.0", "win32")).rejects.toThrow(
-      "LATEST_RELEASE_99 failed with status code 404",
-    );
   });
 });
