@@ -2,6 +2,7 @@ import * as core from "@actions/core";
 import * as os from "os";
 import { mapArchitecture } from "./chromedriver-helper.js";
 import { resolveRequestedVersion } from "./installer/channel.js";
+import { ensureOnPath } from "./installer/path.js";
 import { installOnUnix } from "./installer/unix.js";
 import { installOnWindows } from "./installer/windows.js";
 
@@ -27,6 +28,7 @@ async function run() {
     core.setOutput("chromedriver-version", result.chromedriverVersion);
     core.setOutput("chromedriver-path", result.chromedriverPath);
     core.setOutput("chrome-version", result.chromeVersion);
+    await ensureOnPath(result.chromedriverPath, process.platform);
   } catch (error: unknown) {
     if (error instanceof Error) {
       core.setFailed(error.message);
