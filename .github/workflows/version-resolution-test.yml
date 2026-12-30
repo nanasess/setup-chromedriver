@@ -70,6 +70,13 @@ jobs:
           # major-only: version3 fallback for an input with no minor/build
           - version: "131"
             expect: "131."
+        include:
+          # Chrome is not needed when the version is given (#574)
+          - os: windows-latest
+            case:
+              version: "131.0.6778.87"
+              expect: "131.0.6778.87"
+              chromeapp: 'C:\no-such-chrome\chrome.exe'
     env:
       VERSION: ${{ matrix.case.version }}
       EXPECT: ${{ matrix.case.expect }}
@@ -78,17 +85,10 @@ jobs:
         with:
           persist-credentials: false
 
-      # Windows: the action reads the installed Chrome's FileVersion up front,
-      # so chromeapp must point at the pre-installed Chrome. (Left empty on
-      # Linux/macOS, where the action uses its platform default.)
-      - if: runner.os == 'Windows'
-        shell: pwsh
-        run: echo "CHROMEAPP=C:\Program Files\Google\Chrome\Application\chrome.exe" | Out-File -FilePath $Env:GITHUB_ENV -Encoding utf-8 -Append
-
       - uses: ./
         with:
           chromedriver-version: ${{ matrix.case.version }}
-          chromeapp: ${{ env.CHROMEAPP }}
+          chromeapp: ${{ matrix.case.chromeapp }}
 
       - if: runner.os != 'Windows'
         shell: bash
