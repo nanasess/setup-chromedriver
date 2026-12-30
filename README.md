@@ -82,8 +82,11 @@ following steps (see [Install Locations](#install-locations)).
 > **`@master` is deprecated** — the default branch is now `main`. If your
 > workflow references the action by the `master` branch
 > (`uses: nanasess/setup-chromedriver@master`), please migrate to a full commit
-> SHA or an exact patch version (see above). The `master` branch is frozen,
-> emits a deprecation warning at runtime, and will not receive future updates.
+> SHA or an exact patch version (see
+> [Migrating from an Older Version](#-migrating-from-an-older-version)). The
+> `master` branch is frozen: it emits a deprecation warning at runtime and
+> receives no updates, including security fixes. It will stay available and will
+> not be deleted, so existing workflows keep their reference.
 
 ## 📖 Usage
 
@@ -420,6 +423,32 @@ jobs:
       - name: Run tests
         run: npm test
 ```
+
+## 🔄 Migrating from an Older Version
+
+Replace the reference. Existing inputs keep working and the install
+locations are the same, so most workflows need no other change:
+
+```diff
+-- uses: nanasess/setup-chromedriver@master
++- uses: nanasess/setup-chromedriver@v3.2.0 # pinning a full commit SHA is recommended
+```
+
+Dependabot does not move a branch reference such as `@master` to a release.
+Once you use a release tag or a commit SHA with a version comment, it can keep
+the action up to date.
+
+Check the following if it applies to you:
+
+| Coming from | If you use | What changes |
+|-------------|------------|--------------|
+| `v3` or older, `master` | A Linux container whose later steps use `sudo` or `unzip` | They are no longer installed as a side effect. [Install them yourself](#usage-in-a-container) |
+| `v3.0.0` or older, `master` | A Linux container whose later steps use `curl` or `jq` | Same as above |
+| `v3.1.0` or older, `master` | A `chromedriver-version` below 115 on Windows | The requested version is installed. Before, it was the latest release of the same major version |
+| `v3.0.0` or older, `master` | Windows with Chrome 115 or later | The 64-bit (`win64`) ChromeDriver is installed instead of the 32-bit one |
+| `v1` | Chrome 115 or later | It works. `v1` only supports ChromeDriver up to 114 |
+
+The floating `@v2` tag still points to `v2.1.0` (July 2023), not to `v2.4.0`.
 
 ## 🤝 Contributing
 
