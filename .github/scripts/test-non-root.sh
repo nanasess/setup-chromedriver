@@ -19,10 +19,11 @@ for version in "" 131 114; do
   echo "::group::chromedriver-version: '$version'"
   docker run --rm -v "$PWD:/action:ro" \
     -e RUNNER_TEMP=/tmp -e RUNNER_TOOL_CACHE=/tmp \
-    -e "INPUT_CHROMEDRIVER-VERSION=$version" -e "EXPECT=$version" \
+    -e "VERSION=$version" \
     setup-chromedriver-non-root sh -c '
-      node /action/dist/index.js || exit 1
-      expect=${EXPECT:-$(google-chrome-stable --version | sed "s/[^0-9]*\([0-9]*\).*/\1/")}
+      # Set the input here: sh drops variables whose name contains a hyphen.
+      env "INPUT_CHROMEDRIVER-VERSION=$VERSION" node /action/dist/index.js || exit 1
+      expect=${VERSION:-$(google-chrome-stable --version | sed "s/[^0-9]*\([0-9]*\).*/\1/")}
       chromedriver --version | grep "^ChromeDriver $expect\."'
   echo "::endgroup::"
 done
