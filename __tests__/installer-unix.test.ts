@@ -38,6 +38,7 @@ jest.unstable_mockModule("../src/installer/download.js", () => ({
 }));
 jest.unstable_mockModule("../src/installer/version.js", () => ({
   detectFullChromeVersion: jest.fn(),
+  resolveLegacyDownload: jest.fn(),
   resolveLegacyVersion: jest.fn(),
   resolveModernDownload: jest.fn(),
 }));
@@ -57,6 +58,7 @@ const execMock = jest.mocked(exec.exec);
 const whichMock = jest.mocked(io.which);
 const downloadAndExtractZip = jest.mocked(downloadMod.downloadAndExtractZip);
 const detectFullChromeVersion = jest.mocked(versionMod.detectFullChromeVersion);
+const resolveLegacyDownload = jest.mocked(versionMod.resolveLegacyDownload);
 const resolveLegacyVersion = jest.mocked(versionMod.resolveLegacyVersion);
 const resolveModernDownload = jest.mocked(versionMod.resolveModernDownload);
 const fetchTextMock = jest.mocked(httpMod.fetchText);
@@ -119,6 +121,10 @@ beforeEach(() => {
   resolveModernDownload.mockResolvedValue({
     version: "131.0.6778.204",
     url: "https://example.com/chromedriver-linux64.zip",
+  });
+  resolveLegacyDownload.mockResolvedValue({
+    version: "114.0.5735.16",
+    url: "https://example.com/114.0.5735.16/chromedriver.zip",
   });
   resolveLegacyVersion.mockResolvedValue("114.0.5735.90");
   detectFullChromeVersion.mockResolvedValue("131.0.6778.204");
@@ -431,6 +437,30 @@ describe("installOnUnix - legacy (<115)", () => {
     await installOnUnix({ version: "", arch: "linux64", chromeapp: "" });
 
     expect(resolveLegacyVersion).toHaveBeenCalledWith(114);
+    expect(resolveLegacyDownload).not.toHaveBeenCalled();
+    expect(downloadAndExtractZip).toHaveBeenCalledWith(
+      "https://chromedriver.storage.googleapis.com/114.0.5735.90/chromedriver_linux64.zip",
+    );
+  });
+
+  test("legacy with a requested version downloads what it resolves to, without detecting Chrome", async () => {
+    setPresentCommands(["sudo", "dpkg", "unzip"]);
+
+    await installOnUnix({
+      version: "114.0.5735.16",
+      arch: "mac-arm64",
+      chromeapp: "",
+    });
+
+    expect(detectFullChromeVersion).not.toHaveBeenCalled();
+    expect(resolveLegacyDownload).toHaveBeenCalledWith(
+      "114.0.5735.16",
+      "mac64",
+    );
+    expect(resolveLegacyVersion).not.toHaveBeenCalled();
+    expect(downloadAndExtractZip).toHaveBeenCalledWith(
+      "https://example.com/114.0.5735.16/chromedriver.zip",
+    );
   });
 
   test("empty chromeapp on linux64 defaults to google-chrome-stable for version detection", async () => {

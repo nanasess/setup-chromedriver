@@ -71,7 +71,7 @@ jobs:
           - version: "131"
             expect: "131."
         include:
-          # Chrome is not needed when the version is given (#574)
+          # A given version installs without Chrome being present (#574)
           - os: windows-latest
             case:
               version: "131.0.6778.87"

@@ -39242,7 +39242,7 @@ function error(message, properties = {}) {
  * @param properties optional properties to add to the annotation.
  */
 function warning(message, properties = {}) {
-    core_issueCommand('warning', core_toCommandProperties(properties), message instanceof Error ? message.toString() : message);
+    issueCommand('warning', toCommandProperties(properties), message instanceof Error ? message.toString() : message);
 }
 /**
  * Adds a notice issue
@@ -39431,8 +39431,12 @@ function convertArchForModernAPI(arch) {
 // ---------------------------------------------------------------------------
 // URL construction (Legacy API)
 // ---------------------------------------------------------------------------
-function buildLegacyLatestReleaseUrl(majorVersion) {
-    return `https://chromedriver.storage.googleapis.com/LATEST_RELEASE_${majorVersion}`;
+/**
+ * @param versionPrefix A major version (`114`) or a `major.minor.build` prefix
+ *   (`114.0.5735`). The API publishes a LATEST_RELEASE file for both.
+ */
+function buildLegacyLatestReleaseUrl(versionPrefix) {
+    return `https://chromedriver.storage.googleapis.com/LATEST_RELEASE_${versionPrefix}`;
 }
 function buildLegacyDownloadUrl(version, arch) {
     return `https://chromedriver.storage.googleapis.com/${version}/chromedriver_${arch}.zip`;
@@ -40372,6 +40376,15 @@ function isRetryableStatusCode(statusCode) {
         statusCode === 429 ||
         (statusCode >= 500 && statusCode <= 599));
 }
+// Existence probe: a few quick attempts are enough, since the caller falls back
+// to a regular (fully retried) download when the probe is inconclusive.
+const PROBE_ATTEMPTS = 3;
+const PROBE_TIMEOUT_MS = 10000;
+const probeClient = new typed_rest_client_HttpClient.HttpClient(USER_AGENT, [], {
+    allowRedirects: true,
+    allowRedirectDowngrade: true,
+    socketTimeout: PROBE_TIMEOUT_MS,
+});
 async function sleep(ms) {
     return new Promise((resolve) => setTimeout(resolve, ms));
 }
@@ -40437,6 +40450,33 @@ async function fetchJson(url) {
     const body = await getWithRetry(url);
     return JSON.parse(body);
 }
+/**
+ * Check with a HEAD request whether a URL is definitely missing.
+ *
+ * Returns true only on a 404. Anything else, including network errors and
+ * persistent 5xx responses, returns false: an inconclusive probe must never
+ * make an installation fail that would have worked without the probe.
+ */
+async function isNotFound(url) {
+    for (let attempt = 1; attempt <= PROBE_ATTEMPTS; attempt++) {
+        try {
+            const response = await probeClient.head(url);
+            const statusCode = response.message.statusCode ?? 0;
+            // Drain the (empty) body so the socket can be released.
+            await response.readBody();
+            if (!isRetryableStatusCode(statusCode)) {
+                return statusCode === 404;
+            }
+        }
+        catch {
+            // Network error: retry, then give up as inconclusive.
+        }
+        if (attempt < PROBE_ATTEMPTS) {
+            await sleep(RETRY_BASE_MS * attempt);
+        }
+    }
+    return false;
+}
 
 ;// ./lib/installer/version.js
 /**
@@ -40452,10 +40492,13 @@ async function fetchJson(url) {
  * - `resolveModernDownload` mirrors the Chrome-for-Testing JSON lookup with the
  *   version3 fallback (`extractDriverUrlFromJson` -> `findFallbackVersion`).
  * - `resolveLegacyVersion` mirrors `curl .../LATEST_RELEASE_$major`.
+ * - `resolveLegacyDownload` turns a requested legacy version into a download,
+ *   falling back when that exact version does not exist.
  *
  * The pure parsing / URL / JSON logic lives in `../chromedriver-helper` and is
  * reused here rather than reimplemented.
  */
+
 
 
 
@@ -40539,13 +40582,47 @@ async function resolveModernDownload(version, arch) {
     return { version: resolvedVersion, url };
 }
 /**
- * Resolve the latest legacy (<115) ChromeDriver release for a major version.
+ * Resolve the latest legacy (<115) ChromeDriver release for a major version or
+ * a `major.minor.build` prefix.
  *
  * Mirrors `curl .../LATEST_RELEASE_$major` and returns the trimmed version.
  */
-async function resolveLegacyVersion(majorVersion) {
-    const body = await fetchText(buildLegacyLatestReleaseUrl(majorVersion));
+async function resolveLegacyVersion(versionPrefix) {
+    const body = await fetchText(buildLegacyLatestReleaseUrl(versionPrefix));
     return body.trim();
+}
+/**
+ * Resolve the legacy (<115) ChromeDriver download for a requested version.
+ *
+ *   1. The requested version is used as is when it exists.
+ *   2. Otherwise (partial version such as "114", or a patch that was never
+ *      released for ChromeDriver, e.g. a Chrome version), use the latest release
+ *      of the same `major.minor.build`, then of the same major.
+ *
+ * Existence is probed rather than inferred from the number of version parts,
+ * because early releases have two-part versions (e.g. "2.46"). Only a definite
+ * 404 triggers the fallback; see `isNotFound`.
+ */
+async function resolveLegacyDownload(version, arch) {
+    const url = buildLegacyDownloadUrl(version, arch);
+    if (!(await isNotFound(url))) {
+        return { version, url };
+    }
+    const majorVersion = parseMajorVersion(version);
+    const parts = version.split(".");
+    const build = parts.slice(0, 3).join(".");
+    const hasBuildRelease = parts.length >= 3 &&
+        !(await isNotFound(buildLegacyLatestReleaseUrl(build)));
+    const resolved = await resolveLegacyVersion(hasBuildRelease ? build : majorVersion);
+    const message = `ChromeDriver ${version} was not found for ${arch}. Using ${resolved} instead.`;
+    if (parts.length >= 4) {
+        // A full version was asked for, so the substitution may be unexpected.
+        warning(message);
+    }
+    else {
+        info(message);
+    }
+    return { version: resolved, url: buildLegacyDownloadUrl(resolved, arch) };
 }
 
 ;// ./lib/installer/unix.js
@@ -40773,15 +40850,19 @@ async function installOnUnix(opts) {
     // Legacy (<115)
     // -------------------------------------------------------------------------
     if (isLegacyVersion(majorVersion)) {
-        // `if [[ -z "${VERSION}" ]]; then VERSION=$(curl .../LATEST_RELEASE_$major); fi`
-        if (!version) {
-            version = await resolveLegacyVersion(majorVersion);
-            info(`VERSION=${version}`);
-        }
         // `if [[ "${ARCH}" == "mac-arm64" ]]; then ARCH="mac64"; fi`
         const legacyArch = convertArchForLegacyAPI(arch);
+        // `if [[ -z "${VERSION}" ]]; then VERSION=$(curl .../LATEST_RELEASE_$major); fi`
+        let url;
+        if (version) {
+            ({ version, url } = await resolveLegacyDownload(version, legacyArch));
+        }
+        else {
+            version = await resolveLegacyVersion(majorVersion);
+            info(`VERSION=${version}`);
+            url = buildLegacyDownloadUrl(version, legacyArch);
+        }
         info(`Installing ChromeDriver ${version} for ${legacyArch}`);
-        const url = buildLegacyDownloadUrl(version, legacyArch);
         info(`Downloading ${url}...`);
         // Download + unzip. Legacy zip has the `chromedriver` binary at the root.
         const extractedDir = await downloadAndExtractZip(url);
@@ -40836,12 +40917,15 @@ async function installOnUnix(opts) {
  * setup-chromedriver.ps1 reference script:
  *
  *   1. Resolve the Chrome app path (default if not provided).
- *   2. Detect the full Chrome version via the PE FileVersion.
+ *   2. Unless a version was requested, detect the full Chrome version via the PE
+ *      FileVersion. (The ps1 always did this, which printed a misleading error
+ *      when a version was given but Chrome was not installed.)
  *   3. Determine the major version (from the requested version, or the detected
  *      full version).
- *   4. Legacy (<115): resolve LATEST_RELEASE_$major, download
- *      `chromedriver_win32.zip`, extract it (binary at the zip root) and move
- *      `chromedriver.exe` to `C:\SeleniumWebDrivers\ChromeDriver`.
+ *   4. Legacy (<115): resolve the requested version, or LATEST_RELEASE_$major
+ *      when none was requested, download `chromedriver_win32.zip`, extract it
+ *      (binary at the zip root) and move `chromedriver.exe` to
+ *      `C:\SeleniumWebDrivers\ChromeDriver`.
  *   5. Modern (>=115): resolve the Chrome-for-Testing download (with version3
  *      fallback) for the native `win64` build, download and extract it
  *      (single-nested `chromedriver-win64/chromedriver.exe`) and move
@@ -40861,19 +40945,31 @@ async function installOnUnix(opts) {
 async function installOnWindows(opts) {
     // Step 1: resolve the Chrome app path.
     const chromeapp = opts.chromeapp || getDefaultChromePath("win32");
-    // Step 2: detect the full Chrome version (PE FileVersion via powershell).
-    const fullVersion = await detectFullChromeVersion("win32", chromeapp);
-    info(`Chrome version: ${fullVersion}`);
-    // Step 3: determine the major version. If a version was requested, use its
-    // major; otherwise use the detected full version's major.
-    const majorVersion = parseMajorVersion(opts.version || fullVersion);
+    // Step 2: without a requested version, detect the full Chrome version (PE
+    // FileVersion via powershell). Chrome is not needed when one was requested.
+    let requestedVersion = opts.version;
+    if (!requestedVersion) {
+        requestedVersion = await detectFullChromeVersion("win32", chromeapp);
+        info(`Chrome version: ${requestedVersion}`);
+    }
+    // Step 3: determine the major version.
+    const majorVersion = parseMajorVersion(requestedVersion);
     // Install destination (C:\SeleniumWebDrivers\ChromeDriver).
     const installPath = getInstallPath("win32");
     await mkdirP(installPath);
     // Step 4: legacy (<115).
     if (isLegacyVersion(majorVersion)) {
-        const version = await resolveLegacyVersion(majorVersion);
-        const url = buildLegacyDownloadUrl(version, "win32");
+        // A detected Chrome version is not a ChromeDriver version, so it is only
+        // used to pick the latest release of that major.
+        let version;
+        let url;
+        if (opts.version) {
+            ({ version, url } = await resolveLegacyDownload(opts.version, "win32"));
+        }
+        else {
+            version = await resolveLegacyVersion(majorVersion);
+            url = buildLegacyDownloadUrl(version, "win32");
+        }
         info(`Installing ChromeDriver ${version} for win32`);
         info(`Downloading ${url}...`);
         const extractedDir = await downloadAndExtractZip(url);
@@ -40889,8 +40985,6 @@ async function installOnWindows(opts) {
         return;
     }
     // Step 5: modern (>=115).
-    // If no version was requested, use the detected full version.
-    const requestedVersion = opts.version || fullVersion;
     // Chrome for Testing publishes a native x64 `win64` build for every modern
     // version, so we prefer it over the 32-bit `win32` build that the original
     // ps1 hard-coded. (Legacy <115 ChromeDriver only shipped win32, which is why

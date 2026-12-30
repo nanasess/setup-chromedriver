@@ -43,6 +43,7 @@ import { downloadAndExtractZip } from "./download.js";
 import { fetchText } from "./http.js";
 import {
   detectFullChromeVersion,
+  resolveLegacyDownload,
   resolveLegacyVersion,
   resolveModernDownload,
 } from "./version.js";
@@ -286,15 +287,18 @@ export async function installOnUnix(opts: InstallOnUnixOptions): Promise<void> {
   // Legacy (<115)
   // -------------------------------------------------------------------------
   if (isLegacyVersion(majorVersion)) {
-    // `if [[ -z "${VERSION}" ]]; then VERSION=$(curl .../LATEST_RELEASE_$major); fi`
-    if (!version) {
-      version = await resolveLegacyVersion(majorVersion);
-      core.info(`VERSION=${version}`);
-    }
     // `if [[ "${ARCH}" == "mac-arm64" ]]; then ARCH="mac64"; fi`
     const legacyArch = convertArchForLegacyAPI(arch);
+    // `if [[ -z "${VERSION}" ]]; then VERSION=$(curl .../LATEST_RELEASE_$major); fi`
+    let url: string;
+    if (version) {
+      ({ version, url } = await resolveLegacyDownload(version, legacyArch));
+    } else {
+      version = await resolveLegacyVersion(majorVersion);
+      core.info(`VERSION=${version}`);
+      url = buildLegacyDownloadUrl(version, legacyArch);
+    }
     core.info(`Installing ChromeDriver ${version} for ${legacyArch}`);
-    const url = buildLegacyDownloadUrl(version, legacyArch);
     core.info(`Downloading ${url}...`);
     // Download + unzip. Legacy zip has the `chromedriver` binary at the root.
     const extractedDir = await downloadAndExtractZip(url);
