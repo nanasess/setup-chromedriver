@@ -121,7 +121,14 @@ jobs:
     #     # see https://github.com/nanasess/setup-chromedriver/issues/303
     #     # node_modules/.bin/ncc build $GITHUB_WORKSPACE/__tests__/chromedriver.js -o $GITHUB_WORKSPACE/__tests__
         # rm -rf node_modules
-    - uses: ./
+    - id: chromedriver
+      uses: ./
+    - name: Check the outputs
+      shell: bash
+      env:
+        OUTPUTS: ${{ toJSON(steps.chromedriver.outputs) }}
+        EXPECT_CHROME: detected
+      run: bash .github/scripts/check-outputs.sh
     - name: setup
       run: |
         "$CHROMEAPP" --version

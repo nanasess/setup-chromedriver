@@ -41,6 +41,7 @@ import {
 import { downloadAndExtractZip } from "./download.js";
 import { fetchText } from "./http.js";
 import { downloadLegacyVersion } from "./legacy.js";
+import type { InstallResult } from "./result.js";
 import {
   detectFullChromeVersion,
   resolveLegacyVersion,
@@ -230,7 +231,9 @@ async function runWithSudo(
 /**
  * Install ChromeDriver on Linux / macOS.
  */
-export async function installOnUnix(opts: InstallOnUnixOptions): Promise<void> {
+export async function installOnUnix(
+  opts: InstallOnUnixOptions,
+): Promise<InstallResult> {
   const platform = process.platform;
   let { version, arch, chromeapp } = opts;
 
@@ -294,12 +297,16 @@ export async function installOnUnix(opts: InstallOnUnixOptions): Promise<void> {
       core.info(`VERSION=${version}`);
     }
     // Download + unzip. Legacy zip has the `chromedriver` binary at the root.
-    const extractedDir = await downloadLegacyVersion(version, legacyArch);
-    const source = path.join(extractedDir, "chromedriver");
+    const downloaded = await downloadLegacyVersion(version, legacyArch);
+    const source = path.join(downloaded.extractedDir, "chromedriver");
     // `${sudo} mv chromedriver /usr/local/bin/chromedriver`
     await sudoMove(sudo, source, installPath);
     // `exit` -- legacy path terminates without printing versions.
-    return;
+    return {
+      chromedriverVersion: downloaded.version,
+      chromedriverPath: installPath,
+      chromeVersion: detectedFullVersion ?? "",
+    };
   }
 
   // -------------------------------------------------------------------------
@@ -344,4 +351,10 @@ export async function installOnUnix(opts: InstallOnUnixOptions): Promise<void> {
   // `echo Chromedriver version:; /usr/local/bin/chromedriver --version`
   core.info("Chromedriver version:");
   await exec.exec(installPath, ["--version"]);
+
+  return {
+    chromedriverVersion: version,
+    chromedriverPath: installPath,
+    chromeVersion: detectedFullVersion ?? "",
+  };
 }

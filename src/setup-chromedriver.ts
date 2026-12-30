@@ -17,11 +17,13 @@ async function run() {
     // and runs under emulation, since Chrome for Testing ships no win-arm64
     // build.
     const arch = mapArchitecture(process.platform, os.arch());
-    if (arch == "win32") {
-      await installOnWindows({ version, chromeapp });
-    } else {
-      await installOnUnix({ version, arch, chromeapp });
-    }
+    const result =
+      arch == "win32"
+        ? await installOnWindows({ version, chromeapp })
+        : await installOnUnix({ version, arch, chromeapp });
+    core.setOutput("chromedriver-version", result.chromedriverVersion);
+    core.setOutput("chromedriver-path", result.chromedriverPath);
+    core.setOutput("chrome-version", result.chromeVersion);
   } catch (error: unknown) {
     if (error instanceof Error) {
       core.setFailed(error.message);
