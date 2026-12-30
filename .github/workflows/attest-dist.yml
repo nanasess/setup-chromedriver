@@ -42,7 +42,7 @@ jobs:
         run: |
           {
             echo 'checksums<<EOF'
-            find dist -type f -print0 | LC_ALL=C sort -z | xargs -0 sha256sum
+            find dist ! -type d -print0 | LC_ALL=C sort -z | xargs -0 sha256sum
             echo EOF
           } >> "$GITHUB_OUTPUT"
 
@@ -61,12 +61,15 @@ jobs:
         env:
           BUILT: ${{ needs.build.outputs.checksums }}
         run: |
-          # Compare the lists, to also catch missing and additional files.
-          committed=$(find dist -type f -print0 | LC_ALL=C sort -z | xargs -0 sha256sum)
+          # Compare the lists, to also catch missing and additional files
+          # (including symlinks).
+          committed=$(find dist ! -type d -print0 | LC_ALL=C sort -z | xargs -0 sha256sum)
           if ! diff <(echo "$BUILT") <(echo "$committed"); then
             echo "::error::The committed dist/ does not match the build. It is not attested."
             exit 1
           fi
+          echo "$BUILT" > "$RUNNER_TEMP/checksums.txt"
       - uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4.2.2
         with:
-          subject-path: dist/*
+          # The compared list itself, so that nothing else can be attested.
+          subject-checksums: ${{ runner.temp }}/checksums.txt
