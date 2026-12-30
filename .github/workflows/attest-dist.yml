@@ -42,7 +42,7 @@ jobs:
         run: |
           {
             echo 'checksums<<EOF'
-            find dist ! -type d -print0 | LC_ALL=C sort -z | xargs -0 sha256sum
+            find dist -type f -print0 | LC_ALL=C sort -z | xargs -0 sha256sum
             echo EOF
           } >> "$GITHUB_OUTPUT"
 
@@ -61,9 +61,14 @@ jobs:
         env:
           BUILT: ${{ needs.build.outputs.checksums }}
         run: |
-          # Compare the lists, to also catch missing and additional files
-          # (including symlinks).
-          committed=$(find dist ! -type d -print0 | LC_ALL=C sort -z | xargs -0 sha256sum)
+          # A symlink to identical content has the same checksum, but resolves
+          # imports relative to its target, which is not compared.
+          if [[ -n "$(find dist ! -type f ! -type d)" ]]; then
+            echo "::error::dist/ contains something other than regular files. It is not attested."
+            exit 1
+          fi
+          # Compare the lists, to also catch missing and additional files.
+          committed=$(find dist -type f -print0 | LC_ALL=C sort -z | xargs -0 sha256sum)
           if ! diff <(echo "$BUILT") <(echo "$committed"); then
             echo "::error::The committed dist/ does not match the build. It is not attested."
             exit 1
