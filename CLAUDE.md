@@ -78,7 +78,9 @@ of `win32`.
 
 `lib/` and `dist/` are committed artifacts and must be kept in sync with `src/`:
 after changing any `src/**/*.ts`, re-run `pnpm build` and `pnpm package` and
-commit the regenerated `lib/` and `dist/index.js`.
+commit the regenerated `lib/` and `dist/index.js`. The `build-and-test` job in
+`main.yml` fails when they are out of date (except on Dependabot's own commits,
+where `dependabot-dist.yml` regenerates them in a follow-up commit).
 
 The action uses GitHub Actions toolkit libraries (@actions/core, @actions/exec, @actions/io, @actions/tool-cache, etc.) for integration with the GitHub Actions environment.
 
