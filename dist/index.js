@@ -39476,6 +39476,149 @@ function getInstallPath(platform) {
     }
 }
 
+// EXTERNAL MODULE: ./node_modules/.pnpm/typed-rest-client@3.1.3/node_modules/typed-rest-client/HttpClient.js
+var typed_rest_client_HttpClient = __nccwpck_require__(8476);
+;// ./lib/installer/http.js
+/**
+ * HTTP helpers used by the TypeScript rewrite of setup-chromedriver.
+ *
+ * These reproduce the behavior of the `curl` invocations in the original
+ * shell scripts:
+ *
+ *   curl --silent --location --fail --retry 10 ...
+ *
+ * - `--location`  -> follow redirects
+ * - `--fail`      -> treat 4xx/5xx responses as errors (throw)
+ * - `--retry 10`  -> retry transient failures (network errors / 5xx) up to
+ *                    10 times with a backoff between attempts
+ */
+
+const USER_AGENT = "setup-chromedriver";
+// curl --retry 10 retries up to 10 times *after* the initial attempt.
+const MAX_RETRIES = 10;
+// Base backoff between retries (ms). Grows with the attempt count.
+const RETRY_BASE_MS = 500;
+const client = new typed_rest_client_HttpClient.HttpClient(USER_AGENT, [], {
+    // --location: follow redirects.
+    allowRedirects: true,
+    allowRedirectDowngrade: true,
+});
+/** A non-2xx response, as opposed to a network-level failure. */
+class HttpStatusError extends Error {
+    statusCode;
+    constructor(url, statusCode) {
+        super(`Request to ${url} failed with status code ${statusCode}`);
+        this.name = "HttpStatusError";
+        this.statusCode = statusCode;
+    }
+}
+function isRetryableStatusCode(statusCode) {
+    // curl --retry retries on transient errors: 408, 429, and 5xx.
+    return (statusCode === 408 ||
+        statusCode === 429 ||
+        (statusCode >= 500 && statusCode <= 599));
+}
+async function sleep(ms) {
+    return new Promise((resolve) => setTimeout(resolve, ms));
+}
+/**
+ * Perform a GET request with curl-like semantics and return the response body.
+ *
+ * Throws on non-2xx responses (after exhausting retries for transient ones)
+ * and on network errors.
+ */
+async function getWithRetry(url) {
+    let lastError = null;
+    for (let attempt = 0; attempt <= MAX_RETRIES; attempt++) {
+        let statusError = null;
+        try {
+            const response = await client.get(url);
+            const statusCode = response.message.statusCode ?? 0;
+            if (statusCode >= 200 && statusCode < 300) {
+                return await response.readBody();
+            }
+            // Drain the body so the socket can be reused / released.
+            await response.readBody();
+            const error = new HttpStatusError(url, statusCode);
+            if (isRetryableStatusCode(statusCode) && attempt < MAX_RETRIES) {
+                // Retryable status: record it and fall through to the backoff below.
+                lastError = error;
+            }
+            else {
+                // --fail: non-2xx, non-retryable (or retries exhausted). Mark it for a
+                // throw *outside* the try so the catch below does not reclassify it as
+                // a retryable network error.
+                statusError = error;
+            }
+        }
+        catch (error) {
+            // Network-level errors are retryable (curl --retry behavior).
+            lastError = error instanceof Error ? error : new Error(String(error));
+            if (attempt >= MAX_RETRIES) {
+                throw lastError;
+            }
+        }
+        // A non-retryable status code throws immediately (curl --fail).
+        if (statusError) {
+            throw statusError;
+        }
+        await sleep(RETRY_BASE_MS * (attempt + 1));
+    }
+    // Should be unreachable, but keeps the type checker satisfied.
+    throw lastError ?? new Error(`Request to ${url} failed`);
+}
+/**
+ * Fetch a URL and return the raw response body as a string.
+ *
+ * The body is returned verbatim (including any trailing newline). Callers that
+ * need a clean value (e.g. LATEST_RELEASE_* responses) should `.trim()` it.
+ */
+async function fetchText(url) {
+    return getWithRetry(url);
+}
+/**
+ * Fetch a URL and parse the response body as JSON.
+ */
+async function fetchJson(url) {
+    const body = await getWithRetry(url);
+    return JSON.parse(body);
+}
+
+;// ./lib/installer/channel.js
+/**
+ * Resolution of Chrome release channel names (`stable`, `beta`, `dev`,
+ * `canary`) given as the requested version.
+ */
+
+
+const CHANNELS = ["stable", "beta", "dev", "canary"];
+/**
+ * Resolve a requested version to a version number.
+ *
+ * A channel name (case-insensitive) becomes the current version of that channel
+ * in Chrome for Testing. Anything starting with a digit, and an empty value
+ * (match the installed Chrome), is returned unchanged.
+ */
+async function resolveRequestedVersion(requested) {
+    if (requested === "" || /^\d/.test(requested)) {
+        return requested;
+    }
+    const channel = requested.toLowerCase();
+    if (!CHANNELS.includes(channel)) {
+        throw new Error(`Invalid chromedriver-version: "${requested}". ` +
+            `Specify a version number or one of: ${CHANNELS.join(", ")}.`);
+    }
+    const url = `https://googlechromelabs.github.io/chrome-for-testing/LATEST_RELEASE_${channel.toUpperCase()}`;
+    const version = (await fetchText(url)).trim();
+    // A 200 response with unexpected content (e.g. a proxy's error page) must not
+    // be used as a version.
+    if (!/^\d+(\.\d+){3}$/.test(version)) {
+        throw new Error(`Unexpected response from ${url}`);
+    }
+    info(`The current ${channel} version is ${version}`);
+    return version;
+}
+
 // EXTERNAL MODULE: ./node_modules/.pnpm/semver@7.8.6/node_modules/semver/index.js
 var semver = __nccwpck_require__(4271);
 ;// ./node_modules/.pnpm/@actions+tool-cache@4.0.0/node_modules/@actions/tool-cache/lib/manifest.js
@@ -40348,114 +40491,6 @@ async function downloadAndExtractZip(url, options = {}) {
     throw new Error(`Failed to download and extract ChromeDriver from ${url} after ${maxRetries} attempts: ${message}`);
 }
 
-// EXTERNAL MODULE: ./node_modules/.pnpm/typed-rest-client@3.1.3/node_modules/typed-rest-client/HttpClient.js
-var typed_rest_client_HttpClient = __nccwpck_require__(8476);
-;// ./lib/installer/http.js
-/**
- * HTTP helpers used by the TypeScript rewrite of setup-chromedriver.
- *
- * These reproduce the behavior of the `curl` invocations in the original
- * shell scripts:
- *
- *   curl --silent --location --fail --retry 10 ...
- *
- * - `--location`  -> follow redirects
- * - `--fail`      -> treat 4xx/5xx responses as errors (throw)
- * - `--retry 10`  -> retry transient failures (network errors / 5xx) up to
- *                    10 times with a backoff between attempts
- */
-
-const USER_AGENT = "setup-chromedriver";
-// curl --retry 10 retries up to 10 times *after* the initial attempt.
-const MAX_RETRIES = 10;
-// Base backoff between retries (ms). Grows with the attempt count.
-const RETRY_BASE_MS = 500;
-const client = new typed_rest_client_HttpClient.HttpClient(USER_AGENT, [], {
-    // --location: follow redirects.
-    allowRedirects: true,
-    allowRedirectDowngrade: true,
-});
-/** A non-2xx response, as opposed to a network-level failure. */
-class HttpStatusError extends Error {
-    statusCode;
-    constructor(url, statusCode) {
-        super(`Request to ${url} failed with status code ${statusCode}`);
-        this.name = "HttpStatusError";
-        this.statusCode = statusCode;
-    }
-}
-function isRetryableStatusCode(statusCode) {
-    // curl --retry retries on transient errors: 408, 429, and 5xx.
-    return (statusCode === 408 ||
-        statusCode === 429 ||
-        (statusCode >= 500 && statusCode <= 599));
-}
-async function sleep(ms) {
-    return new Promise((resolve) => setTimeout(resolve, ms));
-}
-/**
- * Perform a GET request with curl-like semantics and return the response body.
- *
- * Throws on non-2xx responses (after exhausting retries for transient ones)
- * and on network errors.
- */
-async function getWithRetry(url) {
-    let lastError = null;
-    for (let attempt = 0; attempt <= MAX_RETRIES; attempt++) {
-        let statusError = null;
-        try {
-            const response = await client.get(url);
-            const statusCode = response.message.statusCode ?? 0;
-            if (statusCode >= 200 && statusCode < 300) {
-                return await response.readBody();
-            }
-            // Drain the body so the socket can be reused / released.
-            await response.readBody();
-            const error = new HttpStatusError(url, statusCode);
-            if (isRetryableStatusCode(statusCode) && attempt < MAX_RETRIES) {
-                // Retryable status: record it and fall through to the backoff below.
-                lastError = error;
-            }
-            else {
-                // --fail: non-2xx, non-retryable (or retries exhausted). Mark it for a
-                // throw *outside* the try so the catch below does not reclassify it as
-                // a retryable network error.
-                statusError = error;
-            }
-        }
-        catch (error) {
-            // Network-level errors are retryable (curl --retry behavior).
-            lastError = error instanceof Error ? error : new Error(String(error));
-            if (attempt >= MAX_RETRIES) {
-                throw lastError;
-            }
-        }
-        // A non-retryable status code throws immediately (curl --fail).
-        if (statusError) {
-            throw statusError;
-        }
-        await sleep(RETRY_BASE_MS * (attempt + 1));
-    }
-    // Should be unreachable, but keeps the type checker satisfied.
-    throw lastError ?? new Error(`Request to ${url} failed`);
-}
-/**
- * Fetch a URL and return the raw response body as a string.
- *
- * The body is returned verbatim (including any trailing newline). Callers that
- * need a clean value (e.g. LATEST_RELEASE_* responses) should `.trim()` it.
- */
-async function fetchText(url) {
-    return getWithRetry(url);
-}
-/**
- * Fetch a URL and parse the response body as JSON.
- */
-async function fetchJson(url) {
-    const body = await getWithRetry(url);
-    return JSON.parse(body);
-}
-
 ;// ./lib/installer/version.js
 /**
  * Chrome / ChromeDriver version resolution for the TypeScript rewrite of
@@ -41019,13 +41054,14 @@ async function installOnWindows(opts) {
 
 
 
+
 async function run() {
     try {
         console.log(`##setup chromedriver`);
         // The "@master is deprecated" warning (#463) lives only on the frozen
         // `master` branch, which `@master` consumers execute. It must not be added
         // here: releases are cut from `main`, so it would warn every `@v3` user.
-        const version = getInput("chromedriver-version", { required: false });
+        const version = await resolveRequestedVersion(getInput("chromedriver-version", { required: false }));
         const chromeapp = getInput("chromeapp", { required: false });
         // win32 / mac-arm64 / mac64 / linux-arm64 / linux64. Windows always maps to
         // win32 here; on Windows on Arm the x64 (win64) ChromeDriver is installed

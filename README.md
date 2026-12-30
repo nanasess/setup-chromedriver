@@ -110,6 +110,28 @@ steps:
   - run: chromedriver --version
 ```
 
+### Install from a Release Channel
+
+Available in `v3.2.0` and later. `stable`, `beta`, `dev` and `canary` install the
+current ChromeDriver of that channel. Use this together with a Chrome from the
+same channel, for example from `browser-actions/setup-chrome`:
+
+```yaml
+steps:
+  - uses: browser-actions/setup-chrome@v2.2.0 # check for the latest release
+    with:
+      chrome-version: 'beta'
+  - uses: nanasess/setup-chromedriver@v3.1.0 # pinning a full commit SHA is recommended
+    with:
+      chromedriver-version: 'beta'
+```
+
+> [!NOTE]
+> To use the Chrome that is already installed on the runner, leave
+> `chromedriver-version` out. `stable` is the latest stable ChromeDriver, not the
+> one that matches the installed Chrome, and a session cannot be created when
+> their major versions differ.
+
 ### Custom Chrome Binary
 
 If your Chrome binary has a custom name:
@@ -198,7 +220,7 @@ jobs:
 
 | Parameter | Description | Required | Default |
 |-----------|-------------|----------|---------|
-| `chromedriver-version` | The ChromeDriver version to install. A partial version such as `131` selects its latest release. If a full version does not exist, the latest release of the same `major.minor.build` is used. If there is none either, versions below 115 use the latest release of the same major, and later versions fail | No | Auto-detected |
+| `chromedriver-version` | The ChromeDriver version to install, or a [release channel](#install-from-a-release-channel) (`stable`, `beta`, `dev`, `canary`). A partial version such as `131` selects its latest release. If a full version does not exist, the latest release of the same `major.minor.build` is used. If there is none either, versions below 115 use the latest release of the same major, and later versions fail | No | Auto-detected |
 | `chromeapp` | Custom Chrome binary name (Linux/macOS only) | No | System default |
 
 ### Outputs
