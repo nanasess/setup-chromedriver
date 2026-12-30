@@ -443,6 +443,7 @@ Check the following if it applies to you:
 |-------------|------------|--------------|
 | `v3` or older, `master` | A Linux container whose later steps use `sudo` or `unzip` | They are no longer installed as a side effect. [Install them yourself](#usage-in-a-container) |
 | `v3.0.0` or older, `master` | A Linux container whose later steps use `curl` or `jq` | Same as above |
+| `v2.2.0` to `v3.0.0`, `master` | `chromeapp: google-chrome` on `ubuntu-latest` (now Ubuntu 26.04) | It works again. These versions fail with `apt-key: command not found` |
 | `v3.1.0` or older, `master` | A `chromedriver-version` below 115 on Windows | The requested version is installed. Before, it was the latest release of the same major version |
 | `v3.0.0` or older, `master` | Windows with Chrome 115 or later | The 64-bit (`win64`) ChromeDriver is installed instead of the 32-bit one |
 | `v1` | Chrome 115 or later | It works. `v1` only supports ChromeDriver up to 114 |
