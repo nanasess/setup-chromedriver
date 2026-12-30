@@ -77,6 +77,15 @@ jobs:
               version: "131.0.6778.87"
               expect: "131.0.6778.87"
               chromeapp: 'C:\no-such-chrome\chrome.exe'
+          # release channels: the expected version is looked up at run time
+          - { os: ubuntu-latest, case: { version: stable, channel: STABLE } }
+          - { os: ubuntu-24.04-arm, case: { version: stable, channel: STABLE } }
+          - { os: macos-latest, case: { version: stable, channel: STABLE } }
+          - { os: windows-latest, case: { version: stable, channel: STABLE } }
+          - { os: ubuntu-latest, case: { version: beta, channel: BETA } }
+          - { os: ubuntu-24.04-arm, case: { version: beta, channel: BETA } }
+          - { os: macos-latest, case: { version: beta, channel: BETA } }
+          - { os: windows-latest, case: { version: beta, channel: BETA } }
     env:
       VERSION: ${{ matrix.case.version }}
       EXPECT: ${{ matrix.case.expect }}
@@ -84,6 +93,17 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+
+      # Compare the major version only: the channel may be updated between this
+      # lookup and the installation.
+      - if: matrix.case.channel
+        shell: bash
+        env:
+          CHANNEL: ${{ matrix.case.channel }}
+        run: |
+          version=$(curl -fsS --retry 5 "https://googlechromelabs.github.io/chrome-for-testing/LATEST_RELEASE_$CHANNEL")
+          [[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+\.[0-9]+$ ]]
+          echo "EXPECT= ${version%%.*}." >> "$GITHUB_ENV"
 
       - id: chromedriver
         uses: ./

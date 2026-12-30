@@ -42,6 +42,7 @@ The installation logic is implemented natively in TypeScript (no shell-out to
    - `http.ts` - `fetchText` / `fetchJson` via typed-rest-client (curl-like retry/fail/redirect)
    - `download.ts` - `downloadAndExtractZip` via `@actions/tool-cache`
    - `version.ts` - Chrome version detection + Chrome-for-Testing JSON resolution with fallback
+   - `channel.ts` - Release channel names (`stable` etc.) to a version number
    - `legacy.ts` - Legacy (<115) download shared by both platforms, with fallback when the requested version does not exist
    - `unix.ts` - Linux/macOS install (apt dependency setup via `@actions/exec`, legacy/modern split)
    - `windows.ts` - Windows install (FileVersion detection, legacy/modern split)

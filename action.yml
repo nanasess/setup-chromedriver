@@ -6,7 +6,7 @@ branding:
   color: "blue"
 inputs:
   chromedriver-version:
-    description: "The chromedriver version to install"
+    description: "The chromedriver version to install: a full or partial version number, or a release channel (stable, beta, dev, canary). Matches the installed Chrome by default"
     required: false
   chromeapp:
     description: "Custom chrome binary name (for Linux or MacOS)"
