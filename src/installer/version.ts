@@ -96,7 +96,7 @@ export interface ResolvedDownload {
  *   3. If no URL is found, fall back to the latest version sharing the same
  *      version3 prefix (`findFallbackVersion`) and look up its URL.
  *
- * Throws if no download URL can be resolved.
+ * Throws if no download URL can be resolved, or if it is not an HTTPS URL.
  */
 export async function resolveModernDownload(
   version: string,
@@ -127,6 +127,12 @@ export async function resolveModernDownload(
   if (!url) {
     throw new Error(
       `Could not resolve a ChromeDriver download URL for version ${version} (${arch})`,
+    );
+  }
+
+  if (!url.startsWith("https://")) {
+    throw new Error(
+      `Refusing to download ChromeDriver from a non-HTTPS URL: ${url}`,
     );
   }
 

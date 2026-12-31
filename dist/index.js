@@ -39488,7 +39488,8 @@ var typed_rest_client_HttpClient = __nccwpck_require__(8476);
  *
  *   curl --silent --location --fail --retry 10 ...
  *
- * - `--location`  -> follow redirects
+ * - `--location`  -> follow redirects, except from HTTPS to plain HTTP (curl
+ *                    would follow those as well)
  * - `--fail`      -> treat 4xx/5xx responses as errors (throw)
  * - `--retry 10`  -> retry transient failures (network errors / 5xx) up to
  *                    10 times with a backoff between attempts
@@ -39500,10 +39501,18 @@ const MAX_RETRIES = 10;
 // Base backoff between retries (ms). Grows with the attempt count.
 const RETRY_BASE_MS = 500;
 const client = new typed_rest_client_HttpClient.HttpClient(USER_AGENT, [], {
-    // --location: follow redirects.
+    // --location: follow redirects, but never from HTTPS to plain HTTP.
     allowRedirects: true,
-    allowRedirectDowngrade: true,
+    allowRedirectDowngrade: false,
 });
+/**
+ * typed-rest-client throws a plain `Error` when it refuses a downgrade, so the
+ * message is the only way to recognize it. If the wording ever changes, the
+ * redirect is still refused, only after the usual retries.
+ */
+function isRedirectDowngradeError(error) {
+    return error.message.startsWith("Redirect from HTTPS to HTTP");
+}
 /** A non-2xx response, as opposed to a network-level failure. */
 class HttpStatusError extends Error {
     statusCode;
@@ -39553,9 +39562,10 @@ async function getWithRetry(url) {
             }
         }
         catch (error) {
-            // Network-level errors are retryable (curl --retry behavior).
+            // Network-level errors are retryable (curl --retry behavior). A refused
+            // downgrade is not: the server would answer the same way again.
             lastError = error instanceof Error ? error : new Error(String(error));
-            if (attempt >= MAX_RETRIES) {
+            if (attempt >= MAX_RETRIES || isRedirectDowngradeError(lastError)) {
                 throw lastError;
             }
         }
@@ -40729,7 +40739,7 @@ async function detectFullChromeVersion(platform, chromeapp) {
  *   3. If no URL is found, fall back to the latest version sharing the same
  *      version3 prefix (`findFallbackVersion`) and look up its URL.
  *
- * Throws if no download URL can be resolved.
+ * Throws if no download URL can be resolved, or if it is not an HTTPS URL.
  */
 async function resolveModernDownload(version, arch) {
     const json = await fetchJson(JSON_URL);
@@ -40753,6 +40763,9 @@ async function resolveModernDownload(version, arch) {
     }
     if (!url) {
         throw new Error(`Could not resolve a ChromeDriver download URL for version ${version} (${arch})`);
+    }
+    if (!url.startsWith("https://")) {
+        throw new Error(`Refusing to download ChromeDriver from a non-HTTPS URL: ${url}`);
     }
     return { version: resolvedVersion, url };
 }

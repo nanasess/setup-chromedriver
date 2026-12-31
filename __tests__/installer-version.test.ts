@@ -232,6 +232,31 @@ describe("resolveModernDownload", () => {
     );
   });
 
+  it.each([
+    ["an exact match", "131.0.6778.204"],
+    ["a fallback", "131.0.6778.999"],
+  ])("rejects a non-HTTPS download URL for %s", async (_label, version) => {
+    mockedFetchJson.mockResolvedValue({
+      versions: [
+        {
+          version: "131.0.6778.204",
+          downloads: {
+            chromedriver: [
+              {
+                platform: "linux64",
+                url: "http://example.com/chromedriver-linux64.zip",
+              },
+            ],
+          },
+        },
+      ],
+    });
+
+    await expect(resolveModernDownload(version, "linux64")).rejects.toThrow(
+      "non-HTTPS URL: http://example.com/chromedriver-linux64.zip",
+    );
+  });
+
   it("throws when the fallback version lacks the requested arch", async () => {
     mockedFetchJson.mockResolvedValue(MOCK_JSON);
 
