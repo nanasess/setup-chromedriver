@@ -14,8 +14,8 @@
   <a href="#-do-you-need-this-action">Do You Need It?</a> •
   <a href="#-quick-start">Quick Start</a> •
   <a href="#-usage">Usage</a> •
-  <a href="#-platform-support">Platform Support</a> •
-  <a href="#-configuration">Configuration</a> •
+  <a href="#%EF%B8%8F-platform-support">Platform Support</a> •
+  <a href="#%EF%B8%8F-configuration">Configuration</a> •
   <a href="#-examples">Examples</a> •
   <a href="#-contributing">Contributing</a>
 </p>
@@ -199,7 +199,14 @@ steps:
       SE_CHROMEDRIVER: ${{ steps.chromedriver.outputs.chromedriver-path }}
 ```
 
-JavaScript does not read this variable. Pass the path in your code instead:
+JavaScript does not read this variable. Pass the path to your tests in a variable
+of your own, and use it in the code:
+
+```yaml
+  - run: npm test
+    env:
+      CHROMEDRIVER_PATH: ${{ steps.chromedriver.outputs.chromedriver-path }}
+```
 
 ```js
 const service = new chrome.ServiceBuilder(process.env.CHROMEDRIVER_PATH);
