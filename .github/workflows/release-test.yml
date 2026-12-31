@@ -1,0 +1,85 @@
+name: "Test the published release"
+
+# Every other suite tests the code of the current commit (`uses: ./`). Users run
+# a published release, which a change in the runner images or in Chrome can break
+# while `main` passes (#601). This suite runs the release the way a user does.
+#
+# It does not use the scripts of this repository: they follow `main`, and may
+# expect something that the release does not have yet.
+#
+# Called by the daily run in main.yml. Run it by hand after a release:
+#   gh workflow run release-test.yml
+
+on:
+  workflow_call:
+  workflow_dispatch:
+  # The result does not depend on the code of a pull request, so only run it
+  # when this file changes.
+  pull_request:
+    paths:
+      - '.github/workflows/release-test.yml'
+
+# 最小権限: リリースとコミットの参照、アクション実行のみで書き込み不要。
+permissions:
+  contents: read
+
+jobs:
+  # `v4` is moved by hand when a release is published. If this fails, either that
+  # was forgotten, or there is a new major version and `@v4` below is outdated.
+  latest-release:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check that v4 is the latest release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          latest=$(gh api "repos/$GITHUB_REPOSITORY/releases/latest" --jq .tag_name)
+          expected=$(gh api "repos/$GITHUB_REPOSITORY/commits/$latest" --jq .sha)
+          actual=$(gh api "repos/$GITHUB_REPOSITORY/commits/v4" --jq .sha)
+          echo "latest release: $latest ($expected)"
+          echo "v4:             $actual"
+          if [[ -z "$expected" || "$actual" != "$expected" ]]; then
+            echo "::error::v4 is not the latest release ($latest)"
+            exit 1
+          fi
+
+  published:
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        os:
+          - ubuntu-latest
+          - macos-latest
+          - windows-latest
+    steps:
+      # Deliberately not pinned to a commit SHA: this has to follow the latest
+      # release, and the tag belongs to this repository.
+      - uses: nanasess/setup-chromedriver@v4
+
+      - name: Start ChromeDriver and create a session
+        shell: bash
+        run: |
+          chromedriver --version
+          chromedriver --port=9515 &
+          trap 'kill $! 2>/dev/null || true' EXIT
+          url=http://127.0.0.1:9515
+          curl -sS --fail --retry 10 --retry-connrefused --retry-delay 1 --max-time 10 "$url/status"
+          echo
+
+          body='{"capabilities":{"alwaysMatch":{"browserName":"chrome","goog:chromeOptions":{"args":["--headless=new","--no-sandbox","--disable-dev-shm-usage"]}}}}'
+          # Session creation occasionally fails on the Windows runners.
+          for attempt in 1 2 3; do
+            response=$(curl -sS --max-time 90 -H 'Content-Type: application/json' -d "$body" "$url/session" || true)
+            session=$(jq -r '.value.sessionId // empty' <<< "$response" || true)
+            if [[ -n "$session" ]]; then
+              jq -r '.value.capabilities | "Chrome \(.browserVersion), ChromeDriver \(.chrome.chromedriverVersion)"' <<< "$response"
+              curl -sS --fail --max-time 30 -o /dev/null -X DELETE "$url/session/$session"
+              exit 0
+            fi
+            echo "attempt $attempt failed: $(jq -r '.value.message // .' <<< "$response" 2>/dev/null | head -n 3)"
+            sleep 2
+          done
+          echo "::error::ChromeDriver could not create a session"
+          exit 1
