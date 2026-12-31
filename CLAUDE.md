@@ -101,7 +101,7 @@ Release order:
 1. Make sure `lib/` and `dist/index.js` are regenerated (`pnpm build`,
    `pnpm package`) and committed on `main`.
 2. Open and merge a release-prep PR that bumps the version strings in the
-   README examples (e.g. `@v4.0.0` → `@v4.1.0`, including the `# v4.x.y`
+   README examples (e.g. `@v4.1.0` → `@v4.2.0`, including the `# v4.x.y`
    comment in Quick Start), and bumps the third-party actions in the README to
    their latest releases (see the README policy below). Version strings must be
    updated **before** tagging
