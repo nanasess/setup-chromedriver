@@ -132,6 +132,9 @@ README policy for action references:
   the example (e.g. `setup-chrome` v2 only changed channel-name installs).
   List the actions to check with `grep -n 'uses:' README.md`.
 - `v3.1.0` and earlier predate immutability; do not describe them as
-  immutable. The floating `v2` tag still points to #192, not `v2.4.0`.
+  immutable.
+- `v1` and `v2` are **branches**, not tags. Their code is identical to `v1.1.0`
+  and `v2.4.0`. Many workflows reference them, so never delete or force-push
+  them. Both are protected against that.
 - `v3` is frozen at `v3.2.0` since `v4.0.0`. Do not move the `v3` tag to a `v4`
   release: `v4` has breaking changes.

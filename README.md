@@ -448,8 +448,6 @@ Check the following if it applies to you:
 | `v3.0.0` or older, `master` | Windows with Chrome 115 or later | The 64-bit (`win64`) ChromeDriver is installed instead of the 32-bit one |
 | `v1` | Chrome 115 or later | It works. `v1` only supports ChromeDriver up to 114 |
 
-The floating `@v2` tag still points to `v2.1.0` (July 2023), not to `v2.4.0`.
-
 ## 🤝 Contributing
 
 Contributions are welcome! See [CONTRIBUTING.md](./CONTRIBUTING.md) for the
