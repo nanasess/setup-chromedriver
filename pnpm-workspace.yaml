@@ -43,32 +43,32 @@ allowBuilds:
 overrides:
   # js-yaml: jest のカバレッジ機構 (@jest/transform → babel-plugin-istanbul →
   # @istanbuljs/load-nyc-config) が js-yaml@^3.13.1 をピン留めしており、修正版
-  # 4.2.0 を使う上流が存在しない。GHSA (js-yaml <=4.1.1 / 修正 >=4.2.0) を塞ぐ
-  # ため override で 4 系へ引き上げる。当プロジェクトは jest のカバレッジを
+  # 4.3.3 を使う上流が存在しない。GHSA-2xrw-5p2q-h55j (js-yaml 4.x <4.3.3) まで
+  # を塞ぐため override で 4 系へ引き上げる。当プロジェクトは jest のカバレッジを
   # 一切使わない (jest.config.mjs に collectCoverage なし / transform は
   # jest-transform.cjs の型ストリップのみ) ため load-nyc-config は実行されず、
   # js-yaml 3→4 の API 差異 (safeLoad
   # 削除等) の影響を受けない。3 系のみを対象にするためセレクタを付ける。
-  js-yaml@^3: '^4.2.0'
+  js-yaml@^3: '^4.3.3'
   # minimatch: GHSA-g3hv-75wg-m249 (>=7.0.0 <11.0.1、修正は 11.0.1 以降のみで
-  # 9.x / 10.x へのバックポートなし)。jest 経由の glob@10 / glob@13 /
+  # 9.x / 10.x へのバックポートなし) と、11 系の GHSA-p9q2-3w37-w9wr (<11.0.25)。jest 経由の glob@10 / glob@13 /
   # test-exclude が minimatch@^9 / ^10 を要求し、最新の上流も 11 系を使わない
   # ため override で 11 系へ引き上げる。dev 専用で dist には含まれない。
   # 撤去条件は下の glob と共通 (glob の項を参照)。
-  'minimatch@<11.0.1': '^11.0.1'
+  'minimatch@<11.0.25': '^11.0.25'
   # glob: minimatch 11 は Minimatch.set のワイルドカード部分を RegExp ではなく
   # Matcher で返すが、glob 13 以前の Processor は string / GLOBSTAR / RegExp
   # しか扱わないため、上の override だけだとワイルドカードを含むパターンが
   # 1 件も一致しなくなる (jest-runtime のモジュール解決や jest-config の
   # projects で使う glob.sync が壊れる。jest のテスト一式は通ってしまうので
-  # テストでは検出できない)。そこで minimatch 11 対応の glob 14 系へ揃える。
-  # あわせて GHSA-3g3m-2fjr-6pw4 (glob >=9.0.0 <=14.0.1、修正 14.0.2) も
-  # 解消する。
+  # テストでは検出できない)。そこで minimatch 11 対応の glob へ揃える。
+  # 15 系にするのは GHSA-w4g8-mp59-hhc3 (>=9.2.0 <15.0.14) の修正が 14 系に
+  # ないため。15 で削除された stream 系の API を jest は使わない。
   # 撤去条件 (minimatch と共通): jest 本体 (jest-runtime / jest-config /
   # @jest/reporters の glob) だけでなく、babel-plugin-istanbul 経由の
   # test-exclude が要求する glob と minimatch も含め、すべての推移的依存が
-  # 修正済みの版 (glob >=14.0.2 / minimatch >=11.0.1) を要求するようになって
+  # 修正済みの版 (glob >=15.0.14 / minimatch >=11.0.25) を要求するようになって
   # から両方を同時に撤去する。一部の経路だけを見て撤去すると修正前の版が戻る。
   # 撤去前に override を外した状態で `pnpm why glob` / `pnpm why minimatch`
   # を実行し、修正前の版が残っていないことを確かめる。
-  'glob@<14.0.2': '^14.0.2'
+  'glob@<15.0.14': '^15.0.14'

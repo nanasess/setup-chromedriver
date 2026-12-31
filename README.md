@@ -4,14 +4,14 @@
 
 **A GitHub Action to set up ChromeDriver for automated testing**
 
-[![Test on Linux & macOS](https://github.com/nanasess/setup-chromedriver/actions/workflows/test.yml/badge.svg)](https://github.com/nanasess/setup-chromedriver/actions/workflows/test.yml)
-[![Test on Windows](https://github.com/nanasess/setup-chromedriver/actions/workflows/windows.yml/badge.svg)](https://github.com/nanasess/setup-chromedriver/actions/workflows/windows.yml)
+[![CI](https://github.com/nanasess/setup-chromedriver/actions/workflows/main.yml/badge.svg?branch=main)](https://github.com/nanasess/setup-chromedriver/actions/workflows/main.yml?query=branch%3Amain)
 [![GitHub release](https://img.shields.io/github/v/release/nanasess/setup-chromedriver?color=blue)](https://github.com/marketplace/actions/setup-chromedriver)
 [![License](https://img.shields.io/github/license/nanasess/setup-chromedriver?color=green)](./LICENSE)
 [![GitHub Sponsors](https://img.shields.io/github/sponsors/nanasess?color=pink)](https://github.com/sponsors/nanasess)
 
 <p align="center">
   <a href="#-features">Features</a> •
+  <a href="#-do-you-need-this-action">Do You Need It?</a> •
   <a href="#-quick-start">Quick Start</a> •
   <a href="#-usage">Usage</a> •
   <a href="#-platform-support">Platform Support</a> •
@@ -31,6 +31,23 @@
 - ⚡ **Fast Setup** - Quick installation with minimal configuration
 - 🎯 **Version Control** - Option to specify exact ChromeDriver version
 - 🛠️ **Custom Chrome Binary** - Support for custom Chrome binary names
+
+## 🤔 Do You Need This Action?
+
+**Probably not**, if your tests start ChromeDriver through Selenium 4.6 or later.
+It includes [Selenium Manager](https://www.selenium.dev/documentation/selenium_manager/),
+which downloads a matching ChromeDriver when none is provided.
+
+The action helps when you:
+
+- [run ChromeDriver as a server](#running-chromedriver-as-a-server), or use a
+  client that does not manage the driver itself
+- need [a specific ChromeDriver version](#specify-chromedriver-version) or
+  [release channel](#install-from-a-release-channel)
+- test in [a minimal container](#usage-in-a-container): the action installs
+  Chrome with the system libraries it needs, and the matching ChromeDriver
+
+To combine both, see [Use with Selenium](#use-with-selenium).
 
 ## 🚀 Quick Start
 
@@ -160,6 +177,37 @@ steps:
 
 Your tests have to start the same Chrome. With Selenium, set its path as the
 binary location in the Chrome options.
+
+### Use with Selenium
+
+Selenium uses the `chromedriver` on the `PATH`, so usually there is nothing to
+configure. Two things to know:
+
+- When your tests request a browser version in the Chrome options, Selenium
+  Manager ignores the `PATH` and downloads a ChromeDriver for that version.
+- When another `chromedriver` comes first on the `PATH`, Selenium uses that one.
+
+To always use the ChromeDriver of this action, set `SE_CHROMEDRIVER`. Java,
+Python, Ruby and .NET support it in current Selenium versions:
+
+```yaml
+steps:
+  - id: chromedriver
+    uses: nanasess/setup-chromedriver@v4.0.0 # pinning a full commit SHA is recommended
+  - run: pytest
+    env:
+      SE_CHROMEDRIVER: ${{ steps.chromedriver.outputs.chromedriver-path }}
+```
+
+JavaScript does not read this variable. Pass the path in your code instead:
+
+```js
+const service = new chrome.ServiceBuilder(process.env.CHROMEDRIVER_PATH);
+const driver = await new Builder()
+  .forBrowser('chrome')
+  .setChromeService(service)
+  .build();
+```
 
 ### Custom Chrome Binary
 
