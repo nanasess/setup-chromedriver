@@ -113,6 +113,11 @@ steps:
   - run: chromedriver --version
 ```
 
+ChromeDriver only works with a Chrome of the same major version. Since `v4.1.0`
+the action warns when the Chrome it finds has another major version, and when the
+full version you specified does not exist and another one is installed instead.
+Neither makes the step fail.
+
 ### Install from a Release Channel
 
 Available in `v3.2.0` and later. `stable`, `beta`, `dev` and `canary` install the
@@ -134,6 +139,27 @@ steps:
 > `chromedriver-version` out. `stable` is the latest stable ChromeDriver, not the
 > one that matches the installed Chrome, and a session cannot be created when
 > their major versions differ.
+
+### Use a Chrome Installed by Another Step
+
+GitHub-hosted runners already have a Chrome, and the action matches that one by
+default. To match a Chrome that an earlier step installed, pass its path as
+`chromeapp`. Available in `v4.1.0` and later for Chrome for Testing, which
+`browser-actions/setup-chrome` installs:
+
+```yaml
+steps:
+  - id: chrome
+    uses: browser-actions/setup-chrome@v2.2.0 # check for the latest release
+    with:
+      chrome-version: '131'
+  - uses: nanasess/setup-chromedriver@<full-commit-sha> # v4.1.0 or later
+    with:
+      chromeapp: ${{ steps.chrome.outputs.chrome-path }}
+```
+
+Your tests have to start the same Chrome. With Selenium, set its path as the
+binary location in the Chrome options.
 
 ### Custom Chrome Binary
 
@@ -247,7 +273,7 @@ done
 | Parameter | Description | Required | Default |
 |-----------|-------------|----------|---------|
 | `chromedriver-version` | The ChromeDriver version to install, or a [release channel](#install-from-a-release-channel) (`stable`, `beta`, `dev`, `canary`). A partial version such as `131` selects its latest release. If a full version does not exist, the latest release of the same `major.minor.build` is used. If there is none either, versions below 115 use the latest release of the same major, and later versions fail | No | Auto-detected |
-| `chromeapp` | Custom Chrome binary name (Linux/macOS only) | No | System default |
+| `chromeapp` | The Chrome to match: a full path, or a command name on Linux and macOS | No | System default |
 
 ### Outputs
 
@@ -257,7 +283,7 @@ Available in `v3.2.0` and later.
 |--------|-------------|---------|
 | `chromedriver-version` | The installed ChromeDriver version | `131.0.6778.87` |
 | `chromedriver-path` | The absolute path of the installed ChromeDriver | `/usr/local/bin/chromedriver` |
-| `chrome-version` | The detected Chrome version. Empty when `chromedriver-version` is specified, because Chrome is not inspected then | `131.0.6778.85` |
+| `chrome-version` | The detected Chrome version. Empty when `chromedriver-version` is specified | `131.0.6778.85` |
 
 ```yaml
 steps:

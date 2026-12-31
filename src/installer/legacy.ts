@@ -62,13 +62,10 @@ export async function downloadLegacyVersion(
   }
 
   const fallback = await resolveFallbackVersion(version);
-  const message = `ChromeDriver ${version} was not found for ${arch}. Using ${fallback} instead.`;
-  if (version.split(".").length >= 4) {
-    // A full version was asked for, so the substitution may be unexpected.
-    core.warning(message);
-  } else {
-    core.info(message);
-  }
+  // The caller warns when this is unexpected (see warnings.ts).
+  core.info(
+    `ChromeDriver ${version} was not found for ${arch}. Using ${fallback} instead.`,
+  );
   const fallbackUrl = buildLegacyDownloadUrl(fallback, arch);
   core.info(`Downloading ${fallbackUrl}...`);
   const extractedDir = await downloadAndExtractZip(fallbackUrl);

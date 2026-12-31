@@ -25,6 +25,9 @@ name: "Test ChromeDriver version resolution"
 # same exact / fallback / major-only branches, and asserts that versions with no
 # linux-arm64 build (Chrome for Testing < 153, legacy < 115) fail.
 #
+# The `chrome-from-another-step` job combines the action with a Chrome installed
+# by browser-actions/setup-chrome, and checks the version warnings (#598, #600).
+#
 # `uses: ./` exercises the action code of the current commit (the native
 # TypeScript implementation).
 #
@@ -195,3 +198,44 @@ jobs:
         run: |
           echo "install outcome: $OUTCOME"
           test "$OUTCOME" = failure
+
+  chrome-from-another-step:
+    name: "${{ matrix.os }} / chrome from another step"
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os:
+          - ubuntu-latest
+          - macos-latest
+          - windows-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - id: chrome
+        uses: browser-actions/setup-chrome@48ad923757ca74d66703209fe939badbdf80f2f4 # v2.2.0
+        with:
+          chrome-version: "131"
+
+      # The version is detected from "Google Chrome for Testing 131.0.6778.264".
+      - id: chromedriver
+        uses: ./
+        with:
+          chromeapp: ${{ steps.chrome.outputs.chrome-path }}
+
+      - name: Check the outputs
+        shell: bash
+        env:
+          OUTPUTS: ${{ toJSON(steps.chromedriver.outputs) }}
+          EXPECT_CHROME: detected
+        run: |
+          bash .github/scripts/check-outputs.sh
+          chromedriver --version | grep -F ' 131.'
+
+      - name: Check the warnings
+        shell: bash
+        env:
+          CHROME_PATH: ${{ steps.chrome.outputs.chrome-path }}
+        run: bash .github/scripts/check-warnings.sh

@@ -48,6 +48,7 @@ The installation logic is implemented natively in TypeScript (no shell-out to
    - `unix.ts` - Linux/macOS install (apt dependency setup via `@actions/exec`, legacy/modern split)
    - `windows.ts` - Windows install (FileVersion detection, legacy/modern split)
    - `path.ts` - Makes `chromedriver` resolve to the installed binary (Windows `addPath`), or warns when it does not
+   - `warnings.ts` - Warnings about a requested version: replaced by another one, or not the major version of Chrome. They must never fail the action
    - `result.ts` - `InstallResult` returned by both installers and exposed as the action outputs
 
 ### Key Components

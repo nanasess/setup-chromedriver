@@ -112,6 +112,26 @@ describe("detectFullChromeVersion", () => {
     expect(args).toEqual(["--version"]);
   });
 
+  it.each([
+    ["Google Chrome for Testing 131.0.6778.204 \n", "131.0.6778.204"],
+    ["Chromium 131.0.6778.204 built on Debian\n", "131.0.6778.204"],
+    ["Google Chrome 162.0.8250.0 dev\n", "162.0.8250.0"],
+  ])("finds the version in %j", async (output, expected) => {
+    execWithStdout(output);
+
+    await expect(detectFullChromeVersion("linux", "chrome")).resolves.toBe(
+      expected,
+    );
+  });
+
+  it("throws when the output has no version", async () => {
+    execWithStdout("unexpected\n");
+
+    await expect(detectFullChromeVersion("linux", "chrome")).rejects.toThrow(
+      'Failed to detect the Chrome version using "chrome": no version number in "unexpected"',
+    );
+  });
+
   it("reads the FileVersion via powershell on win32", async () => {
     execWithStdout("120.0.6099.109\r\n");
 
