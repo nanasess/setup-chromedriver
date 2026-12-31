@@ -48,6 +48,7 @@ The installation logic is implemented natively in TypeScript (no shell-out to
    - `unix.ts` - Linux/macOS install (apt dependency setup via `@actions/exec`, legacy/modern split)
    - `windows.ts` - Windows install (FileVersion detection, legacy/modern split)
    - `path.ts` - Makes `chromedriver` resolve to the installed binary (Windows `addPath`), or warns when it does not
+   - `warnings.ts` - Warnings about a requested version: replaced by another one, or not the major version of Chrome. They must never fail the action
    - `result.ts` - `InstallResult` returned by both installers and exposed as the action outputs
 
 ### Key Components
@@ -100,7 +101,7 @@ Release order:
 1. Make sure `lib/` and `dist/index.js` are regenerated (`pnpm build`,
    `pnpm package`) and committed on `main`.
 2. Open and merge a release-prep PR that bumps the version strings in the
-   README examples (e.g. `@v4.0.0` → `@v4.1.0`, including the `# v4.x.y`
+   README examples (e.g. `@v4.1.0` → `@v4.2.0`, including the `# v4.x.y`
    comment in Quick Start), and bumps the third-party actions in the README to
    their latest releases (see the README policy below). Version strings must be
    updated **before** tagging
@@ -110,6 +111,10 @@ Release order:
 4. Tag that commit and publish the release (`vX.Y.Z`). Move the floating major
    tag (`v4`) with `git tag -f` / `git push -f`; it is a plain tag without a
    release, so it is not locked by immutability.
+5. Run `gh workflow run release-test.yml` and wait for it to succeed. It tests
+   the published release through `@v4` on Ubuntu, macOS and Windows, and fails
+   when `v4` is not the latest release. The daily run does the same. For a new
+   major version, update the reference in that workflow.
 
 README policy for action references:
 
@@ -132,6 +137,9 @@ README policy for action references:
   the example (e.g. `setup-chrome` v2 only changed channel-name installs).
   List the actions to check with `grep -n 'uses:' README.md`.
 - `v3.1.0` and earlier predate immutability; do not describe them as
-  immutable. The floating `v2` tag still points to #192, not `v2.4.0`.
+  immutable.
+- `v1` and `v2` are **branches**, not tags. Their code is identical to `v1.1.0`
+  and `v2.4.0`. Many workflows reference them, so never delete or force-push
+  them. Both are protected against that.
 - `v3` is frozen at `v3.2.0` since `v4.0.0`. Do not move the `v3` tag to a `v4`
   release: `v4` has breaking changes.

@@ -112,6 +112,26 @@ describe("detectFullChromeVersion", () => {
     expect(args).toEqual(["--version"]);
   });
 
+  it.each([
+    ["Google Chrome for Testing 131.0.6778.204 \n", "131.0.6778.204"],
+    ["Chromium 131.0.6778.204 built on Debian\n", "131.0.6778.204"],
+    ["Google Chrome 162.0.8250.0 dev\n", "162.0.8250.0"],
+  ])("finds the version in %j", async (output, expected) => {
+    execWithStdout(output);
+
+    await expect(detectFullChromeVersion("linux", "chrome")).resolves.toBe(
+      expected,
+    );
+  });
+
+  it("throws when the output has no version", async () => {
+    execWithStdout("unexpected\n");
+
+    await expect(detectFullChromeVersion("linux", "chrome")).rejects.toThrow(
+      'Failed to detect the Chrome version using "chrome": no version number in "unexpected"',
+    );
+  });
+
   it("reads the FileVersion via powershell on win32", async () => {
     execWithStdout("120.0.6099.109\r\n");
 
@@ -229,6 +249,31 @@ describe("resolveModernDownload", () => {
 
     await expect(resolveModernDownload("999.0.0.0", "linux64")).rejects.toThrow(
       /Could not resolve a ChromeDriver download URL/,
+    );
+  });
+
+  it.each([
+    ["an exact match", "131.0.6778.204"],
+    ["a fallback", "131.0.6778.999"],
+  ])("rejects a non-HTTPS download URL for %s", async (_label, version) => {
+    mockedFetchJson.mockResolvedValue({
+      versions: [
+        {
+          version: "131.0.6778.204",
+          downloads: {
+            chromedriver: [
+              {
+                platform: "linux64",
+                url: "http://example.com/chromedriver-linux64.zip",
+              },
+            ],
+          },
+        },
+      ],
+    });
+
+    await expect(resolveModernDownload(version, "linux64")).rejects.toThrow(
+      "non-HTTPS URL: http://example.com/chromedriver-linux64.zip",
     );
   });
 

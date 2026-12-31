@@ -21,7 +21,7 @@
     "setup"
   ],
   "author": "nanasess",
-  "license": "GPL",
+  "license": "MIT",
   "dependencies": {
     "@actions/core": "^3.0.0",
     "@actions/exec": "^3.0.0",

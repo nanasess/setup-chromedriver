@@ -4,18 +4,18 @@
 
 **A GitHub Action to set up ChromeDriver for automated testing**
 
-[![Test on Linux & macOS](https://github.com/nanasess/setup-chromedriver/actions/workflows/test.yml/badge.svg)](https://github.com/nanasess/setup-chromedriver/actions/workflows/test.yml)
-[![Test on Windows](https://github.com/nanasess/setup-chromedriver/actions/workflows/windows.yml/badge.svg)](https://github.com/nanasess/setup-chromedriver/actions/workflows/windows.yml)
+[![CI](https://github.com/nanasess/setup-chromedriver/actions/workflows/main.yml/badge.svg?branch=main)](https://github.com/nanasess/setup-chromedriver/actions/workflows/main.yml?query=branch%3Amain)
 [![GitHub release](https://img.shields.io/github/v/release/nanasess/setup-chromedriver?color=blue)](https://github.com/marketplace/actions/setup-chromedriver)
 [![License](https://img.shields.io/github/license/nanasess/setup-chromedriver?color=green)](./LICENSE)
 [![GitHub Sponsors](https://img.shields.io/github/sponsors/nanasess?color=pink)](https://github.com/sponsors/nanasess)
 
 <p align="center">
   <a href="#-features">Features</a> •
+  <a href="#-do-you-need-this-action">Do You Need It?</a> •
   <a href="#-quick-start">Quick Start</a> •
   <a href="#-usage">Usage</a> •
-  <a href="#-platform-support">Platform Support</a> •
-  <a href="#-configuration">Configuration</a> •
+  <a href="#%EF%B8%8F-platform-support">Platform Support</a> •
+  <a href="#%EF%B8%8F-configuration">Configuration</a> •
   <a href="#-examples">Examples</a> •
   <a href="#-contributing">Contributing</a>
 </p>
@@ -32,19 +32,36 @@
 - 🎯 **Version Control** - Option to specify exact ChromeDriver version
 - 🛠️ **Custom Chrome Binary** - Support for custom Chrome binary names
 
+## 🤔 Do You Need This Action?
+
+**Probably not**, if your tests start ChromeDriver through Selenium 4.6 or later.
+It includes [Selenium Manager](https://www.selenium.dev/documentation/selenium_manager/),
+which downloads a matching ChromeDriver when none is provided.
+
+The action helps when you:
+
+- [run ChromeDriver as a server](#running-chromedriver-as-a-server), or use a
+  client that does not manage the driver itself
+- need [a specific ChromeDriver version](#specify-chromedriver-version) or
+  [release channel](#install-from-a-release-channel)
+- test in [a minimal container](#usage-in-a-container): the action installs
+  Chrome with the system libraries it needs, and the matching ChromeDriver
+
+To combine both, see [Use with Selenium](#use-with-selenium).
+
 ## 🚀 Quick Start
 
 Add this step to your workflow to automatically set up ChromeDriver:
 
 ```yaml
 # Pinned to a full commit SHA (recommended)
-- uses: nanasess/setup-chromedriver@<full-commit-sha> # v4.0.0
+- uses: nanasess/setup-chromedriver@<full-commit-sha> # v4.1.0
 ```
 
 Look up the commit SHA of a release tag with:
 
 ```bash
-gh api repos/nanasess/setup-chromedriver/commits/v4.0.0 --jq .sha
+gh api repos/nanasess/setup-chromedriver/commits/v4.1.0 --jq .sha
 ```
 
 That's it! ChromeDriver is installed and can be run as `chromedriver` in the
@@ -53,7 +70,7 @@ following steps (see [Install Locations](#install-locations)).
 > [!IMPORTANT]
 > **Pin to a full commit SHA or an exact patch version** — as a hedge against
 > supply-chain attacks, reference the action by a full-length commit SHA
-> (recommended) or at least by an exact patch version such as `@v4.0.0`.
+> (recommended) or at least by an exact patch version such as `@v4.1.0`.
 > Avoid floating references like `@v4` or a branch name: they can be
 > repointed to different code at any time.
 >
@@ -65,7 +82,7 @@ following steps (see [Install Locations](#install-locations)).
 >   their tags cannot be moved or deleted once published. Releases up to and
 >   including `v3.1.0` predate this and are not immutable, so pin those by SHA.
 >
-> The examples below use `@v4.0.0` for readability. Check the
+> The examples below use `@v4.1.0` for readability. Check the
 > [releases page](https://github.com/nanasess/setup-chromedriver/releases) for
 > the latest version and its commit SHA.
 
@@ -96,7 +113,7 @@ The simplest way to use this action is without any parameters. It will automatic
 ```yaml
 steps:
   - uses: actions/checkout@v7.0.1 # check for the latest release
-  - uses: nanasess/setup-chromedriver@v4.0.0 # pinning a full commit SHA is recommended
+  - uses: nanasess/setup-chromedriver@v4.1.0 # pinning a full commit SHA is recommended
   - run: chromedriver --version
 ```
 
@@ -107,11 +124,16 @@ If you need a specific version of ChromeDriver:
 ```yaml
 steps:
   - uses: actions/checkout@v7.0.1 # check for the latest release
-  - uses: nanasess/setup-chromedriver@v4.0.0 # pinning a full commit SHA is recommended
+  - uses: nanasess/setup-chromedriver@v4.1.0 # pinning a full commit SHA is recommended
     with:
       chromedriver-version: '131.0.6778.87'
   - run: chromedriver --version
 ```
+
+ChromeDriver only works with a Chrome of the same major version. Since `v4.1.0`
+the action warns when the Chrome it finds has another major version, and when the
+full version you specified does not exist and another one is installed instead.
+Neither makes the step fail.
 
 ### Install from a Release Channel
 
@@ -124,7 +146,7 @@ steps:
   - uses: browser-actions/setup-chrome@v2.2.0 # check for the latest release
     with:
       chrome-version: 'beta'
-  - uses: nanasess/setup-chromedriver@v4.0.0 # pinning a full commit SHA is recommended
+  - uses: nanasess/setup-chromedriver@v4.1.0 # pinning a full commit SHA is recommended
     with:
       chromedriver-version: 'beta'
 ```
@@ -135,6 +157,65 @@ steps:
 > one that matches the installed Chrome, and a session cannot be created when
 > their major versions differ.
 
+### Use a Chrome Installed by Another Step
+
+GitHub-hosted runners already have a Chrome, and the action matches that one by
+default. To match a Chrome that an earlier step installed, pass its path as
+`chromeapp`. Available in `v4.1.0` and later for Chrome for Testing, which
+`browser-actions/setup-chrome` installs:
+
+```yaml
+steps:
+  - id: chrome
+    uses: browser-actions/setup-chrome@v2.2.0 # check for the latest release
+    with:
+      chrome-version: '131'
+  - uses: nanasess/setup-chromedriver@v4.1.0 # pinning a full commit SHA is recommended
+    with:
+      chromeapp: ${{ steps.chrome.outputs.chrome-path }}
+```
+
+Your tests have to start the same Chrome. With Selenium, set its path as the
+binary location in the Chrome options.
+
+### Use with Selenium
+
+Selenium uses the `chromedriver` on the `PATH`, so usually there is nothing to
+configure. Two things to know:
+
+- When your tests request a browser version in the Chrome options, Selenium
+  Manager ignores the `PATH` and downloads a ChromeDriver for that version.
+- When another `chromedriver` comes first on the `PATH`, Selenium uses that one.
+
+To always use the ChromeDriver of this action, set `SE_CHROMEDRIVER`. Java,
+Python, Ruby and .NET support it in current Selenium versions:
+
+```yaml
+steps:
+  - id: chromedriver
+    uses: nanasess/setup-chromedriver@v4.1.0 # pinning a full commit SHA is recommended
+  - run: pytest
+    env:
+      SE_CHROMEDRIVER: ${{ steps.chromedriver.outputs.chromedriver-path }}
+```
+
+JavaScript does not read this variable. Pass the path to your tests in a variable
+of your own, and use it in the code:
+
+```yaml
+  - run: npm test
+    env:
+      CHROMEDRIVER_PATH: ${{ steps.chromedriver.outputs.chromedriver-path }}
+```
+
+```js
+const service = new chrome.ServiceBuilder(process.env.CHROMEDRIVER_PATH);
+const driver = await new Builder()
+  .forBrowser('chrome')
+  .setChromeService(service)
+  .build();
+```
+
 ### Custom Chrome Binary
 
 If your Chrome binary has a custom name:
@@ -142,7 +223,7 @@ If your Chrome binary has a custom name:
 ```yaml
 steps:
   - uses: actions/checkout@v7.0.1 # check for the latest release
-  - uses: nanasess/setup-chromedriver@v4.0.0 # pinning a full commit SHA is recommended
+  - uses: nanasess/setup-chromedriver@v4.1.0 # pinning a full commit SHA is recommended
     with:
       chromeapp: chrome-beta
 ```
@@ -192,7 +273,7 @@ jobs:
 
       # The action registers the signed-by Chrome repo and installs Chrome and
       # ChromeDriver. No manual Google Chrome setup is required.
-      - uses: nanasess/setup-chromedriver@v4.0.0 # pinning a full commit SHA is recommended
+      - uses: nanasess/setup-chromedriver@v4.1.0 # pinning a full commit SHA is recommended
         with:
           chromeapp: google-chrome-stable
 
@@ -207,7 +288,7 @@ which shows that they were built from this repository's `main` branch on GitHub
 Actions. To verify the version you use, set `REF` to its tag or commit SHA:
 
 ```bash
-REF=v4.0.0
+REF=v4.1.0
 git clone https://github.com/nanasess/setup-chromedriver
 cd setup-chromedriver
 git checkout "$REF"
@@ -247,7 +328,7 @@ done
 | Parameter | Description | Required | Default |
 |-----------|-------------|----------|---------|
 | `chromedriver-version` | The ChromeDriver version to install, or a [release channel](#install-from-a-release-channel) (`stable`, `beta`, `dev`, `canary`). A partial version such as `131` selects its latest release. If a full version does not exist, the latest release of the same `major.minor.build` is used. If there is none either, versions below 115 use the latest release of the same major, and later versions fail | No | Auto-detected |
-| `chromeapp` | Custom Chrome binary name (Linux/macOS only) | No | System default |
+| `chromeapp` | The Chrome to match: a full path, or a command name on Linux and macOS | No | System default |
 
 ### Outputs
 
@@ -257,12 +338,12 @@ Available in `v3.2.0` and later.
 |--------|-------------|---------|
 | `chromedriver-version` | The installed ChromeDriver version | `131.0.6778.87` |
 | `chromedriver-path` | The absolute path of the installed ChromeDriver | `/usr/local/bin/chromedriver` |
-| `chrome-version` | The detected Chrome version. Empty when `chromedriver-version` is specified, because Chrome is not inspected then | `131.0.6778.85` |
+| `chrome-version` | The detected Chrome version. Empty when `chromedriver-version` is specified | `131.0.6778.85` |
 
 ```yaml
 steps:
   - id: chromedriver
-    uses: nanasess/setup-chromedriver@v4.0.0 # pinning a full commit SHA is recommended
+    uses: nanasess/setup-chromedriver@v4.1.0 # pinning a full commit SHA is recommended
   - run: npm test
     env:
       # Pass outputs through `env`: Windows paths contain backslashes, which
@@ -307,7 +388,7 @@ jobs:
     steps:
       - uses: actions/checkout@v7.0.1 # check for the latest release
 
-      - uses: nanasess/setup-chromedriver@v4.0.0 # pinning a full commit SHA is recommended
+      - uses: nanasess/setup-chromedriver@v4.1.0 # pinning a full commit SHA is recommended
 
       - name: Run tests
         run: npm test
@@ -320,7 +401,7 @@ preinstalled on the GitHub-hosted Ubuntu runners (x64 and Arm). macOS and
 Windows runners have a display already and need nothing extra.
 
 ```yaml
-      - uses: nanasess/setup-chromedriver@v4.0.0 # pinning a full commit SHA is recommended
+      - uses: nanasess/setup-chromedriver@v4.1.0 # pinning a full commit SHA is recommended
 
       - name: Run tests
         run: xvfb-run -a npm test
@@ -341,7 +422,7 @@ tests.
 **Linux / macOS**
 
 ```yaml
-      - uses: nanasess/setup-chromedriver@v4.0.0 # pinning a full commit SHA is recommended
+      - uses: nanasess/setup-chromedriver@v4.1.0 # pinning a full commit SHA is recommended
 
       - name: Start ChromeDriver
         run: chromedriver --port=9515 --url-base=/wd/hub &
@@ -368,7 +449,7 @@ the step, and a process backgrounded from `shell: bash` does not survive the
 step either.
 
 ```yaml
-      - uses: nanasess/setup-chromedriver@v4.0.0 # pinning a full commit SHA is recommended
+      - uses: nanasess/setup-chromedriver@v4.1.0 # pinning a full commit SHA is recommended
 
       - name: Start ChromeDriver
         run: Start-Process chromedriver -ArgumentList '--port=9515', '--url-base=/wd/hub'
@@ -392,7 +473,7 @@ jobs:
     steps:
       - uses: actions/checkout@v7.0.1 # check for the latest release
 
-      - uses: nanasess/setup-chromedriver@v4.0.0 # pinning a full commit SHA is recommended
+      - uses: nanasess/setup-chromedriver@v4.1.0 # pinning a full commit SHA is recommended
 
       - name: Run tests
         run: npm test
@@ -415,7 +496,7 @@ jobs:
         with:
           chrome-version: '131'
 
-      - uses: nanasess/setup-chromedriver@v4.0.0 # pinning a full commit SHA is recommended
+      - uses: nanasess/setup-chromedriver@v4.1.0 # pinning a full commit SHA is recommended
         with:
           chromedriver-version: '131.0.6778.87'
 
@@ -430,7 +511,7 @@ locations are the same, so most workflows need no other change:
 
 ```diff
 -- uses: nanasess/setup-chromedriver@master
-+- uses: nanasess/setup-chromedriver@v4.0.0 # pinning a full commit SHA is recommended
++- uses: nanasess/setup-chromedriver@v4.1.0 # pinning a full commit SHA is recommended
 ```
 
 Dependabot does not move a branch reference such as `@master` to a release.
@@ -441,14 +522,13 @@ Check the following if it applies to you:
 
 | Coming from | If you use | What changes |
 |-------------|------------|--------------|
+| `v4.0.0` or older, `master` | `chromedriver-version` | The action may warn about [the installed version](#specify-chromedriver-version). It does not fail |
 | `v3` or older, `master` | A Linux container whose later steps use `sudo` or `unzip` | They are no longer installed as a side effect. [Install them yourself](#usage-in-a-container) |
 | `v3.0.0` or older, `master` | A Linux container whose later steps use `curl` or `jq` | Same as above |
 | `v2.2.0` to `v3.0.0`, `master` | `chromeapp: google-chrome` on `ubuntu-latest` (now Ubuntu 26.04) | It works again. These versions fail with `apt-key: command not found` |
 | `v3.1.0` or older, `master` | A `chromedriver-version` below 115 on Windows | The requested version is installed. Before, it was the latest release of the same major version |
 | `v3.0.0` or older, `master` | Windows with Chrome 115 or later | The 64-bit (`win64`) ChromeDriver is installed instead of the 32-bit one |
 | `v1` | Chrome 115 or later | It works. `v1` only supports ChromeDriver up to 114 |
-
-The floating `@v2` tag still points to `v2.1.0` (July 2023), not to `v2.4.0`.
 
 ## 🤝 Contributing
 

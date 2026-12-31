@@ -81,22 +81,18 @@ describe("downloadLegacyVersion", () => {
   );
 
   it.each([
-    ["114", "LATEST_RELEASE_114", 0],
-    ["114.0", "LATEST_RELEASE_114", 0],
-    ["114.0.5735", "LATEST_RELEASE_114.0.5735", 0],
-    ["114.0.5735.999", "LATEST_RELEASE_114.0.5735", 1],
-    ["114.0.9999.1", "LATEST_RELEASE_114", 1],
-  ])(
-    "falls back from %s to %s (warnings: %i)",
-    async (version, latest, warnings) => {
-      await expect(downloadLegacyVersion(version, "win32")).resolves.toEqual({
-        version: "114.0.5735.90",
-        extractedDir: `${BASE}114.0.5735.90/chromedriver_win32.zip`,
-      });
-      expect(mockedFetchText).toHaveBeenLastCalledWith(`${BASE}${latest}`);
-      expect(core.warning).toHaveBeenCalledTimes(warnings);
-    },
-  );
+    ["114", "LATEST_RELEASE_114"],
+    ["114.0", "LATEST_RELEASE_114"],
+    ["114.0.5735", "LATEST_RELEASE_114.0.5735"],
+    ["114.0.5735.999", "LATEST_RELEASE_114.0.5735"],
+    ["114.0.9999.1", "LATEST_RELEASE_114"],
+  ])("falls back from %s to %s", async (version, latest) => {
+    await expect(downloadLegacyVersion(version, "win32")).resolves.toEqual({
+      version: "114.0.5735.90",
+      extractedDir: `${BASE}114.0.5735.90/chromedriver_win32.zip`,
+    });
+    expect(mockedFetchText).toHaveBeenLastCalledWith(`${BASE}${latest}`);
+  });
 
   it("does not fall back when the download fails for another reason", async () => {
     const error = new Error("Failed after 10 attempts");

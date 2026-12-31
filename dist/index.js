@@ -39488,7 +39488,8 @@ var typed_rest_client_HttpClient = __nccwpck_require__(8476);
  *
  *   curl --silent --location --fail --retry 10 ...
  *
- * - `--location`  -> follow redirects
+ * - `--location`  -> follow redirects, except from HTTPS to plain HTTP (curl
+ *                    would follow those as well)
  * - `--fail`      -> treat 4xx/5xx responses as errors (throw)
  * - `--retry 10`  -> retry transient failures (network errors / 5xx) up to
  *                    10 times with a backoff between attempts
@@ -39500,10 +39501,18 @@ const MAX_RETRIES = 10;
 // Base backoff between retries (ms). Grows with the attempt count.
 const RETRY_BASE_MS = 500;
 const client = new typed_rest_client_HttpClient.HttpClient(USER_AGENT, [], {
-    // --location: follow redirects.
+    // --location: follow redirects, but never from HTTPS to plain HTTP.
     allowRedirects: true,
-    allowRedirectDowngrade: true,
+    allowRedirectDowngrade: false,
 });
+/**
+ * typed-rest-client throws a plain `Error` when it refuses a downgrade, so the
+ * message is the only way to recognize it. If the wording ever changes, the
+ * redirect is still refused, only after the usual retries.
+ */
+function isRedirectDowngradeError(error) {
+    return error.message.startsWith("Redirect from HTTPS to HTTP");
+}
 /** A non-2xx response, as opposed to a network-level failure. */
 class HttpStatusError extends Error {
     statusCode;
@@ -39553,9 +39562,10 @@ async function getWithRetry(url) {
             }
         }
         catch (error) {
-            // Network-level errors are retryable (curl --retry behavior).
+            // Network-level errors are retryable (curl --retry behavior). A refused
+            // downgrade is not: the server would answer the same way again.
             lastError = error instanceof Error ? error : new Error(String(error));
-            if (attempt >= MAX_RETRIES) {
+            if (attempt >= MAX_RETRIES || isRedirectDowngradeError(lastError)) {
                 throw lastError;
             }
         }
@@ -40665,7 +40675,7 @@ async function download_extractZip(zipPath) {
  * the original shell / PowerShell scripts:
  *
  * - `detectFullChromeVersion` mirrors the version probing:
- *     - Unix:    `$CHROMEAPP --version | cut -d' ' -f3`
+ *     - Unix:    `$CHROMEAPP --version`
  *     - Windows: `(Get-Item '<path>').VersionInfo.FileVersion`
  * - `resolveModernDownload` mirrors the Chrome-for-Testing JSON lookup with the
  *   version3 fallback (`extractDriverUrlFromJson` -> `findFallbackVersion`).
@@ -40685,8 +40695,9 @@ const JSON_URL = "https://googlechromelabs.github.io/chrome-for-testing/known-go
  * - win32: run `powershell -command "(Get-Item $env:CHROME_PATH).VersionInfo.FileVersion"`
  *   with the path passed via the CHROME_PATH env var (avoids command injection),
  *   and return the trimmed stdout (the PE FileVersion, e.g. "120.0.6099.109").
- * - linux/darwin: run `<chromeapp> --version` and return the third
- *   whitespace-separated token (equivalent to `cut -d' ' -f3`).
+ * - linux/darwin: run `<chromeapp> --version` and return the version number in
+ *   its output. The product name before it varies: "Google Chrome",
+ *   "Google Chrome for Testing", "Chromium".
  */
 async function detectFullChromeVersion(platform, chromeapp) {
     let stdout = "";
@@ -40711,8 +40722,11 @@ async function detectFullChromeVersion(platform, chromeapp) {
         // Chrome.app/...") would be truncated at the first space. The shell scripts
         // quoted it as `"${CHROMEAPP}"`; we reproduce that here.
         await exec(`"${chromeapp}"`, ["--version"], { listeners });
-        // `cut -d' ' -f3`: split on spaces, take the third token.
-        return stdout.trim().split(" ")[2];
+        const version = stdout.match(/\d+(\.\d+)+/)?.[0];
+        if (!version) {
+            throw new Error(`no version number in "${stdout.trim()}"`);
+        }
+        return version;
     }
     catch (error) {
         const message = error instanceof Error ? error.message : String(error);
@@ -40729,7 +40743,7 @@ async function detectFullChromeVersion(platform, chromeapp) {
  *   3. If no URL is found, fall back to the latest version sharing the same
  *      version3 prefix (`findFallbackVersion`) and look up its URL.
  *
- * Throws if no download URL can be resolved.
+ * Throws if no download URL can be resolved, or if it is not an HTTPS URL.
  */
 async function resolveModernDownload(version, arch) {
     const json = await fetchJson(JSON_URL);
@@ -40753,6 +40767,9 @@ async function resolveModernDownload(version, arch) {
     }
     if (!url) {
         throw new Error(`Could not resolve a ChromeDriver download URL for version ${version} (${arch})`);
+    }
+    if (!url.startsWith("https://")) {
+        throw new Error(`Refusing to download ChromeDriver from a non-HTTPS URL: ${url}`);
     }
     return { version: resolvedVersion, url };
 }
@@ -40823,14 +40840,8 @@ async function downloadLegacyVersion(version, arch) {
         }
     }
     const fallback = await resolveFallbackVersion(version);
-    const message = `ChromeDriver ${version} was not found for ${arch}. Using ${fallback} instead.`;
-    if (version.split(".").length >= 4) {
-        // A full version was asked for, so the substitution may be unexpected.
-        warning(message);
-    }
-    else {
-        info(message);
-    }
+    // The caller warns when this is unexpected (see warnings.ts).
+    info(`ChromeDriver ${version} was not found for ${arch}. Using ${fallback} instead.`);
     const fallbackUrl = buildLegacyDownloadUrl(fallback, arch);
     info(`Downloading ${fallbackUrl}...`);
     const extractedDir = await downloadAndExtractZip(fallbackUrl);
@@ -41109,6 +41120,71 @@ async function installOnUnix(opts) {
     };
 }
 
+;// ./lib/installer/warnings.js
+/**
+ * Warnings about a requested version that is likely not what the user wants.
+ * They never fail the action: installing ChromeDriver without Chrome, or for a
+ * Chrome that is installed later, is a valid use.
+ */
+
+
+
+
+/**
+ * Warn when a full version was requested and another one was installed. Partial
+ * versions and channel names select a release by design.
+ */
+function warnOnSubstitution(requested, installed) {
+    if (/^\d+(\.\d+){3}$/.test(requested) && requested !== installed) {
+        warning(`ChromeDriver ${requested} is not available for this platform. ` +
+            `${installed} was installed instead.`);
+    }
+}
+/**
+ * The Chrome binaries the tests may use: the given one, or else the default one
+ * and the one an earlier step put on PATH (`browser-actions/setup-chrome` does
+ * so, next to the Chrome that is preinstalled on the runner).
+ */
+function chromeCandidates(chromeapp, platform) {
+    if (chromeapp) {
+        return [chromeapp];
+    }
+    return [
+        getDefaultChromePath(platform),
+        platform === "darwin" ? "Google Chrome for Testing" : "chrome",
+    ];
+}
+/**
+ * Warn when Chrome is available, but no Chrome has the major version of the
+ * installed ChromeDriver.
+ */
+async function warnOnMajorMismatch(installed, chromeapp, platform) {
+    const major = parseMajorVersion(installed);
+    const others = [];
+    for (const candidate of chromeCandidates(chromeapp, platform)) {
+        try {
+            // Look it up first: running a missing binary would log an error.
+            const found = await which(candidate, false);
+            if (!found) {
+                continue;
+            }
+            const version = await detectFullChromeVersion(platform, found);
+            if (parseMajorVersion(version) === major) {
+                return;
+            }
+            others.push(`${version} (${found})`);
+        }
+        catch (error) {
+            core_debug(`Skipping the version check of ${candidate}: ${error}`);
+        }
+    }
+    if (others.length > 0) {
+        warning(`ChromeDriver ${installed} only supports Chrome ${major}, but the Chrome found is ${others.join(" and ")}. ` +
+            "Leave out `chromedriver-version` to match the installed Chrome, " +
+            "or set `chromeapp` to the Chrome that you use.");
+    }
+}
+
 ;// ./lib/installer/windows.js
 /**
  * Windows ChromeDriver installer for setup-chromedriver.
@@ -41204,13 +41280,17 @@ async function installOnWindows(opts) {
 
 
 
+
 async function run() {
     try {
         console.log(`##setup chromedriver`);
         // The "@master is deprecated" warning (#463) lives only on the frozen
         // `master` branch, which `@master` consumers execute. It must not be added
         // here: releases are cut from `main`, so it would warn every `@v3` user.
-        const version = await resolveRequestedVersion(getInput("chromedriver-version", { required: false }));
+        const requested = getInput("chromedriver-version", {
+            required: false,
+        });
+        const version = await resolveRequestedVersion(requested);
         const chromeapp = getInput("chromeapp", { required: false });
         // win32 / mac-arm64 / mac64 / linux-arm64 / linux64. Windows always maps to
         // win32 here; on Windows on Arm the x64 (win64) ChromeDriver is installed
@@ -41224,6 +41304,11 @@ async function run() {
         setOutput("chromedriver-path", result.chromedriverPath);
         setOutput("chrome-version", result.chromeVersion);
         await ensureOnPath(result.chromedriverPath, process.platform);
+        // Without a requested version, ChromeDriver was chosen to match Chrome.
+        if (requested) {
+            warnOnSubstitution(requested, result.chromedriverVersion);
+            await warnOnMajorMismatch(result.chromedriverVersion, chromeapp, process.platform);
+        }
     }
     catch (error) {
         if (error instanceof Error) {

@@ -4,7 +4,8 @@ name: "CI"
 # individual test suites are reusable workflows (`on: workflow_call`) invoked
 # below, so a single CI run drives all of them instead of each firing its own
 # push / PR event. (Each suite also keeps `workflow_dispatch` for manual,
-# individual re-runs from the Actions UI.)
+# individual re-runs from the Actions UI. release-test.yml also runs on pull
+# requests that change it, because it is only called by the scheduled run.)
 on:
   push:
     branches:
@@ -100,6 +101,12 @@ jobs:
     needs: build-and-test
     uses: ./.github/workflows/version-resolution-test.yml
 
+  # The published release, not the code of this commit. It does not need
+  # build-and-test, so that it is still tested when `main` is broken.
+  release-test:
+    if: ${{ github.event_name == 'schedule' }}
+    uses: ./.github/workflows/release-test.yml
+
   # Forced failure used to verify the Slack notification path by hand.
   simulate-failure:
     if: ${{ inputs.test_slack_notification }}
@@ -121,6 +128,7 @@ jobs:
       - container-test
       - legacy-test
       - version-resolution-test
+      - release-test
       - simulate-failure
     if: >-
       ${{ always()
