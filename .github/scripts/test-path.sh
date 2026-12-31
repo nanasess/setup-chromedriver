@@ -29,10 +29,15 @@ run_action() {
   sed 's/^::/  (command) ::/' "$log"
   [[ "$status" == 0 ]] || fail "the action failed"
 }
+# Whether the PATH warning was given. `beta` also gives a warning about the
+# version of the installed Chrome, which does not matter here.
+path_warning() {
+  grep -q '^::warning.*chromedriver-path' "$log"
+}
 
 echo "=== $dir on PATH ==="
 run_action "$PATH"
-if grep -q '^::warning' "$log"; then fail "unexpected warning"; fi
+if path_warning; then fail "unexpected warning"; fi
 if [[ -s "$added" ]]; then fail "PATH was changed: $(cat "$added")"; fi
 
 echo "=== $dir not on PATH ==="
@@ -40,10 +45,10 @@ stripped=$(tr ':' '\n' <<< "$PATH" | grep -vix -e "$dir" -e "$dir/" | paste -sd 
 [[ "$stripped" != "$PATH" ]] || fail "$dir was not on PATH to begin with"
 run_action "$stripped"
 if [[ "$RUNNER_OS" == Windows ]]; then
-  if grep -q '^::warning' "$log"; then fail "unexpected warning"; fi
+  if path_warning; then fail "unexpected warning"; fi
   grep -qF 'C:\SeleniumWebDrivers\ChromeDriver' "$added" || fail "PATH was not updated"
 else
-  grep -q '^::warning.*chromedriver-path' "$log" || fail "no warning"
+  path_warning || fail "no warning"
   if [[ -s "$added" ]]; then fail "PATH was changed: $(cat "$added")"; fi
 fi
 echo "PATH handling OK"

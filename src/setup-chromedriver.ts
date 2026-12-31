@@ -4,6 +4,10 @@ import { mapArchitecture } from "./chromedriver-helper.js";
 import { resolveRequestedVersion } from "./installer/channel.js";
 import { ensureOnPath } from "./installer/path.js";
 import { installOnUnix } from "./installer/unix.js";
+import {
+  warnOnMajorMismatch,
+  warnOnSubstitution,
+} from "./installer/warnings.js";
 import { installOnWindows } from "./installer/windows.js";
 
 async function run() {
@@ -12,9 +16,10 @@ async function run() {
     // The "@master is deprecated" warning (#463) lives only on the frozen
     // `master` branch, which `@master` consumers execute. It must not be added
     // here: releases are cut from `main`, so it would warn every `@v3` user.
-    const version = await resolveRequestedVersion(
-      core.getInput("chromedriver-version", { required: false }),
-    );
+    const requested = core.getInput("chromedriver-version", {
+      required: false,
+    });
+    const version = await resolveRequestedVersion(requested);
     const chromeapp = core.getInput("chromeapp", { required: false });
     // win32 / mac-arm64 / mac64 / linux-arm64 / linux64. Windows always maps to
     // win32 here; on Windows on Arm the x64 (win64) ChromeDriver is installed
@@ -29,6 +34,15 @@ async function run() {
     core.setOutput("chromedriver-path", result.chromedriverPath);
     core.setOutput("chrome-version", result.chromeVersion);
     await ensureOnPath(result.chromedriverPath, process.platform);
+    // Without a requested version, ChromeDriver was chosen to match Chrome.
+    if (requested) {
+      warnOnSubstitution(requested, result.chromedriverVersion);
+      await warnOnMajorMismatch(
+        result.chromedriverVersion,
+        chromeapp,
+        process.platform,
+      );
+    }
   } catch (error: unknown) {
     if (error instanceof Error) {
       core.setFailed(error.message);
