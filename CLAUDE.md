@@ -111,6 +111,10 @@ Release order:
 4. Tag that commit and publish the release (`vX.Y.Z`). Move the floating major
    tag (`v4`) with `git tag -f` / `git push -f`; it is a plain tag without a
    release, so it is not locked by immutability.
+5. Run `gh workflow run release-test.yml` and wait for it to succeed. It tests
+   the published release through `@v4` on Ubuntu, macOS and Windows, and fails
+   when `v4` is not the latest release. The daily run does the same. For a new
+   major version, update the reference in that workflow.
 
 README policy for action references:
 
