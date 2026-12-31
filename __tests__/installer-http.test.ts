@@ -21,14 +21,20 @@ import { jest } from "@jest/globals";
 // is captured by the closure when `await import()` evaluates http.ts.
 const mockGet = jest.fn() as jest.Mock<(url: string) => Promise<unknown>>;
 
+const mockHttpClient = jest.fn().mockImplementation(() => ({
+  get: mockGet,
+}));
+
 jest.unstable_mockModule("typed-rest-client/HttpClient.js", () => ({
-  HttpClient: jest.fn().mockImplementation(() => ({
-    get: mockGet,
-  })),
+  HttpClient: mockHttpClient,
 }));
 
 const { fetchText, fetchJson, HttpStatusError } =
   await import("../src/installer/http.js");
+
+// The client is created once at load time, and the mock calls are cleared before
+// each test, so keep the arguments here.
+const httpClientArgs = mockHttpClient.mock.calls[0];
 
 /**
  * Build a fake typed-rest-client response with the given status code and body.
@@ -81,6 +87,13 @@ describe("installer/http", () => {
     await guarded;
     return promise;
   }
+
+  it("follows redirects but not from HTTPS to HTTP", () => {
+    expect(httpClientArgs[2]).toMatchObject({
+      allowRedirects: true,
+      allowRedirectDowngrade: false,
+    });
+  });
 
   describe("fetchText", () => {
     it("returns the response body verbatim on a 2xx response", async () => {
@@ -169,6 +182,21 @@ describe("installer/http", () => {
       ).rejects.toThrow("ETIMEDOUT");
 
       expect(mockGet).toHaveBeenCalledTimes(11);
+    });
+
+    it("does not retry a refused redirect from HTTPS to HTTP", async () => {
+      // The message thrown by typed-rest-client.
+      mockGet.mockRejectedValue(
+        new Error(
+          "Redirect from HTTPS to HTTP protocol. This downgrade is not allowed for security reasons.",
+        ),
+      );
+
+      await expect(
+        runWithTimers(fetchText("https://example.com/downgrade")),
+      ).rejects.toThrow("Redirect from HTTPS to HTTP");
+
+      expect(mockGet).toHaveBeenCalledTimes(1);
     });
 
     it("does not retry a 429 beyond the configured limit but does treat it as retryable", async () => {
